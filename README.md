@@ -31,6 +31,7 @@ Docker 와 Supabase CLI, pnpm 이 필요하다.
 
 - `docs/product/overview.md` — 무엇을, 누구를 위해, 어떤 원칙으로 만드는지. 단계별 범위와 만들지 않을 것.
 - `docs/product/experiment-loop.md` — 첫 글 묶음을 올리고 3일 뒤 반응으로 다음 글을 정하는 짧은 고리. 새 프로젝트는 여기서 시작한다.
+- `docs/product/content-mvp-2.md` — 콘텐츠 기획 및 제작 2차 MVP의 다섯 기능과 완료 기준.
 - `docs/product/strategy.md` — 전략(목표, 타깃, 콘텐츠 기둥, 말투, 주기)을 어떻게 뽑고 매달 고쳐 나가는지.
 - `docs/product/monthly-loop.md` — 캘린더, 제작, 검수, 승인, 게시, 커뮤니티, 리포트로 이어지는 월간 운영 고리.
 - `docs/product/feature-map.md` — 대행사 업무 단계별 자동화 난이도와 기능 목록, 만드는 순서.
