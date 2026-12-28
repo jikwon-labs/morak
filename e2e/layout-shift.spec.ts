@@ -79,6 +79,21 @@ test("태블릿에서 지난 게시물 표가 화면 밖으로 넘치지 않는�
   await expect(page.getByRole("button", { name: "올린 사람" })).toBeVisible();
 });
 
+test("태블릿 통계의 스레드 지표가 화면에 들어오고 비교 기간이 차트를 밀지 않는다", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/demo/stats");
+  await page.evaluate(() => document.fonts.ready);
+  await page.getByRole("group", { name: "채널" }).getByRole("button", { name: "스레드" }).click();
+  const metrics = page.getByRole("group", { name: "지표" });
+  await expect(metrics.getByRole("button")).toHaveCount(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
+  const chartTitle = page.getByRole("heading", { name: "게시물별 조회수" });
+  const before = await chartTitle.boundingBox();
+  await page.getByRole("group", { name: "기간" }).getByRole("button", { name: "2주", exact: true }).click();
+  await expect(metrics.getByText(/^이전 2주/)).toHaveCount(4);
+  expect(await chartTitle.boundingBox()).toEqual(before);
+});
+
 test("초안 생성 상태가 완료되어도 항목의 크기가 유지된다", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   for (const [route, name, listName] of [

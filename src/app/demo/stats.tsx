@@ -110,20 +110,24 @@ export function Stats() {
         )}
       </div>
 
-      <div role="group" aria-label="지표" className="mt-4 grid grid-cols-2 border-y border-line sm:flex">
-        {metrics.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={key === metric}
-            onClick={() => setPicked(key)}
-            className="border-b-2 border-transparent px-3 py-3 text-left transition-colors hover:bg-hover aria-pressed:border-focus sm:min-w-32"
-          >
-            <span className="block text-muted">{label}</span>
-            <span className="block text-xl font-semibold text-ink">{sum(posts, key).toLocaleString()}</span>
-            {days && <span className="block text-muted">이전 {period === "기간 선택" ? `${days}일` : period} {sum(before, key).toLocaleString()}</span>}
-          </button>
-        ))}
+      <div className="@container mt-4">
+        <div role="group" aria-label="지표" className="grid grid-cols-2 border-y border-line @min-[24rem]:grid-cols-4">
+          {metrics.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={key === metric}
+              onClick={() => setPicked(key)}
+              className="min-w-0 border-b-2 border-transparent px-2 py-3 text-left transition-colors hover:bg-hover aria-pressed:border-focus"
+            >
+              <span className="block text-muted">{label}</span>
+              <span className="block text-xl font-semibold text-ink">{sum(posts, key).toLocaleString()}</span>
+              <span className="block min-h-[1lh] text-muted">
+                {days ? `이전 ${period === "기간 선택" ? `${days}일` : period} ${sum(before, key).toLocaleString()}` : null}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <h2 className="mt-8 px-1 font-medium">게시물별 {name}</h2>
