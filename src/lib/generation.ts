@@ -2,9 +2,10 @@ import "server-only";
 import { isDeepStrictEqual as equal } from "node:util";
 import { sameSlot } from "./slot";
 import { access, db, save, studio } from "./db";
-import { advise, ensure, generate, InputError, note, remake } from "./planner";
+import { advise, ensure, generate, InputError, launchBundle, note, remake, rewriteFor } from "./planner";
+import { repurpose } from "./repurpose";
 import { eventLabel, noteAnchor, projectPromotion, promotion } from "./promotion";
-import { dateOf, notify, type Content, type Post, type Studio } from "./studio";
+import { dateOf, goals, notify, type Content, type Post, type Studio } from "./studio";
 
 import { aiRequest, chargeAI, generationActions } from "./quota";
 export { generationActions } from "./quota";
@@ -16,15 +17,17 @@ type Request = {
   key: string;
   text: string;
   reason: string;
+  /** 출시 묶음의 출시일. */
+  date?: string;
   channel: Content["channel"];
 };
 
 function writingSource(p: Post) {
-  const { status, channel, text, source, kind, reason, image, images, video, ai, alt } = p;
-  return { status, channel, text, source, kind, reason, image, images, video, ai, alt };
+  const { status, channel, text, source, kind, reason, image, images, video, ai, alt, thread, event, eventReview, launch } = p;
+  return { status, channel, text, source, kind, reason, image, images, video, ai, alt, thread, event, eventReview, launch };
 }
 
-export async function runGeneration({ id, version, user, op, key, text, reason, channel }: Request) {
+export async function runGeneration({ id, version, user, op, key, text, reason, channel, date = "" }: Request) {
   ensure(generationActions.includes(op));
   const conflict = "프로젝트 내용이 바뀌었습니다. 바뀐 내용을 확인한 뒤 다시 시도해 주세요.";
   const { b, s, request, ai } = await db().begin(async (sql) => {
@@ -49,8 +52,8 @@ export async function runGeneration({ id, version, user, op, key, text, reason, 
       notify(latest, "조언", "답변을 확인해 주세요.", "advice");
     };
   } else if (op === "다시 만들기" || op === "모두 다시 만들기") {
-    const targets = s.posts.filter((p) => p.status === "초안" && (op === "모두 다시 만들기" || p.id === key));
-    ensure(targets.length, "이미 처리한 초안입니다.");
+    const targets = s.posts.filter((p) => p.status === "초안" && !p.parts && (op === "모두 다시 만들기" || p.id === key));
+    ensure(targets.length, post?.parts ? "긴 글에서 나눈 초안은 직접 수정해 주세요." : "다시 만들 초안이 없습니다.");
     const before = structuredClone(targets);
     const { count, partial } = await remake(b, s, targets, reason, ai);
     if (partial) message = count + "개를 다시 만들었습니다. " + partial;
@@ -63,18 +66,25 @@ export async function runGeneration({ id, version, user, op, key, text, reason, 
       }
     };
   } else {
-    const original = op === "다시 쓰기" ? post : undefined;
+    const goal = op === "목적별 다시 쓰기" ? goals.find((g) => g === reason) : undefined;
+    if (op === "목적별 다시 쓰기") ensure(goal && post, "글의 목적을 골라 주세요.");
+    const original = op === "다시 쓰기" || goal ? post : undefined;
     if (op === "다시 쓰기") ensure(original && ["제외", "게시됨"].includes(original.status));
     const material =
-      op === "소재로 만들기"
+      ["소재로 만들기", "출시 묶음 만들기", "긴 글 나누기"].includes(op)
         ? s.notes.find((n) => n.id === key)
         : op === "검색어로 만들기"
           ? note(user, "검색 질문", text + "\n" + b.features)
           : undefined;
-    if (op === "소재로 만들기") ensure(material);
+    if (["소재로 만들기", "출시 묶음 만들기", "긴 글 나누기"].includes(op)) ensure(material, "소재를 찾을 수 없습니다. 소재함을 확인해 주세요.");
+    // 일주일 치를 만들 때 적은 일은 초안과 함께 저장한다. 실패하면 둘 다 남지 않아 다시 눌러도 소재가 겹치지 않는다.
+    ensure(op !== "일주일 초안" || text.length <= 500, "있었던 일은 500자까지 적을 수 있습니다.");
+    const fresh = op === "일주일 초안" && text && !s.notes.some((n) => n.text === text) ? note(user, "있었던 일", text) : undefined;
     let partial = "";
-    const made = await generate(b, { ...s, posts: [...s.posts] }, user, {
-      material, original, channel, onPartial: (reason) => { partial = reason; },
+    const made = goal && original ? [await rewriteFor(b, s, original, goal, user, ai)]
+      : op === "긴 글 나누기" && material ? [await repurpose(b, s, material, channel, user, ai)]
+      : op === "출시 묶음 만들기" && material ? await launchBundle(b, s, material, date, channel, user, ai) : await generate(b, { ...s, posts: [...s.posts] }, user, {
+      material, original, fresh, channel, onPartial: (reason) => { partial = (partial + " " + reason).trim(); }, onMissing: (reason) => { partial = reason; },
     }, ai);
     const event = material ? promotion(material.text, noteAnchor(material)) :
       original ? original.event ?? promotion(original.source, original.date) : projectPromotion(b, s, dateOf());
@@ -88,7 +98,7 @@ export async function runGeneration({ id, version, user, op, key, text, reason, 
         const current = latest.posts.find((p) => p.id === key);
         ensure(current && equal(writingSource(current), writingSource(original)), conflict);
       }
-      if (op === "소재로 만들기")
+      if (material && op !== "검색어로 만들기")
         ensure(
           equal(
             latest.notes.find((n) => n.id === key),
@@ -112,6 +122,7 @@ export async function runGeneration({ id, version, user, op, key, text, reason, 
         );
         ensure(!newClash, conflict);
       }
+      if (fresh) latest.notes.unshift(fresh);
       latest.posts.unshift(...made);
       if (made.length) notify(latest, "초안", "새 초안 " + made.length + "개를 검토해 주세요.", "drafts");
     };
@@ -127,6 +138,7 @@ export async function runGeneration({ id, version, user, op, key, text, reason, 
     ensure(
       equal(b, current) &&
         latest.banned === s.banned &&
+        !latest.casual === !s.casual &&
         equal(latest.memory, s.memory) &&
         equal(latest.strategies[0], s.strategies[0]),
       conflict,

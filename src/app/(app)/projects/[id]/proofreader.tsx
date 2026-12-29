@@ -2,11 +2,45 @@
 
 import { useState, useTransition } from "react";
 import { quietButton } from "@/app/styles";
+import { checkFacts } from "@/lib/product-facts";
 import type { Suggestion } from "@/lib/quality";
 import { proofread } from "./quality-actions";
 import { useSpace, muted, row } from "./shared";
 
 type Report = { text: string; error: string; suggestions: Suggestion[] };
+
+export function FactCheck({ text }: { text: string }) {
+  const { brand, s, version } = useSpace();
+  const [report, setReport] = useState<{ text: string; version: number; items: ReturnType<typeof checkFacts> }>();
+  const current = report?.text === text && report.version === version ? report : undefined;
+  return (
+    <div className="space-y-2">
+      <button type="button" className={quietButton} disabled={!text.trim()}
+        onClick={() => setReport({ text, version, items: checkFacts(text, brand, s) })}>
+        제품 정보 확인
+      </button>
+      {current && (
+        <>
+          <p className={muted}>가격, 출시 상태, 기능에 관한 표현을 서비스 설명과 소재함에서 찾습니다. 본문을 고친 뒤 다시 확인하세요.</p>
+          <p className={muted}>{s.servicePage
+            ? "서비스 페이지는 마지막으로 읽은 내용을 사용합니다." : "서비스 페이지도 비교하려면 소재함에서 먼저 읽어 주세요."}</p>
+          {!current.items.length && <p role="status">확인할 제품 정보를 찾지 못했습니다.</p>}
+          {current.items.map(({ claim, kind, status, evidence }) => (
+            <div className="space-y-1 border-t border-line pt-2" key={kind + claim}>
+              <p className={status === "자료와 다름" ? "font-semibold text-warn" : "font-semibold"}>{kind} · {status}</p>
+              <p>본문 · {claim}</p>
+              {evidence.map(({ source, quote, url }, i) => (
+                <p className={muted} key={i}>
+                  {url ? <a className="underline" target="_blank" rel="noreferrer" href={url}>{source}</a> : source} · {quote}
+                </p>
+              ))}
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
 
 export function Proofreader({ text, onApply }: { text: string; onApply: (text: string) => void }) {
   const { brand, version, ai } = useSpace();
@@ -41,10 +75,11 @@ export function Proofreader({ text, onApply }: { text: string; onApply: (text: s
 
   return (
     <div className="space-y-2 text-sm wrap-anywhere">
+      <FactCheck text={text} />
       <button type="button" className={quietButton} disabled={!text.trim() || pending} onClick={check}>
         {pending ? "검수 중" : "맞춤법·광고 표시 검수"}
       </button>
-      {!ai && <p className={muted}>지금은 광고 표시만 확인합니다. 맞춤법 검사를 쓰려면 AI 설정이 필요합니다.</p>}
+      {!ai && <p className={muted}>제품 정보와 광고 표시는 지금 확인할 수 있습니다. 맞춤법 검사에는 AI 연결이 필요합니다.</p>}
       {current && !pending && (
         <>
           {current.error && <p role="alert">{current.error}</p>}

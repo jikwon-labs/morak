@@ -124,7 +124,7 @@ voice_rule_suggestion  직접 수정 전후 차이에서 나온 말투 규칙 �
 - 웹 앱과 API: Next.js(TypeScript), Vercel 배포
 - DB·로그인·저장소: Supabase (Postgres, Auth, 공개 버킷, 행 단위 보안으로 workspace 분리)
 - 작업 큐: Postgres 의 `job` 표. Supabase Cron 이 1분마다 작업 주소를 부른다. 작업 주소는 비밀 값으로 막아 밖에서 부를 수 없게 한다.
-- 글 생성은 Claude Sonnet 4.6, OpenAI GPT-5.4 mini 또는 별도 컨테이너에서 실행하는 Codex CLI 중 하나로 처리한다. 프로젝트별 키는 `private.ai_key`에 암호화해 저장하고 요청별 사용량과 보류액은 `private.ai_usage`에 기록한다(DECISIONS 11차 69번). 숫자 계산과 규정 검사는 코드가 한다.
+- 글 생성은 Claude Sonnet 5.6, OpenAI GPT-5.4 mini 또는 별도 컨테이너에서 실행하는 Codex CLI 중 하나로 처리한다. 프로젝트별 키는 `private.ai_key`에 암호화해 저장하고 요청별 사용량과 보류액은 `private.ai_usage`에 기록한다(DECISIONS 11차 69번). 숫자 계산과 규정 검사는 코드가 한다.
 - 카드뉴스 렌더링(2차): HTML 템플릿을 이미지로 렌더링
 
 위 "구성 요소" 그림의 워커는 따로 떠 있는 서버가 아니라 이 작업 주소다.

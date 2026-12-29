@@ -1,5 +1,5 @@
 import { DEFAULT_CADENCE, WEEKDAYS, type Cadence } from "./cadence";
-import { checkMedia, checkPost, type Channel } from "./post-check";
+import { checkMedia, checkPost, type Channel, type PostIssue } from "./post-check";
 import type { Slot } from "./slot";
 
 export const channels = ["스레드", "인스타그램"] as const;
@@ -28,8 +28,13 @@ export type ThreadOptions = {
   story?: boolean;
   reply?: "everyone" | "accounts_you_follow" | "mentioned_only";
 };
+/** 긴 글을 나눈 조각. quote 는 근거가 된 원문 대목이다. */
+export type Part = { text: string; quote: string };
+export const joinParts = (parts: Part[]) => parts.map((p) => p.text.trim()).join("\n\n");
 export type Content = Slot & {
-  images?: { image: string; alt: string }[];
+  images?: { image: string; alt: string; generated?: boolean; marked?: boolean }[];
+  /** 스레드는 이어서 올릴 글, 인스타그램은 카드 장별 문안. 스레드에서는 text 가 이 글을 이어 붙인 값이다. */
+  parts?: Part[];
   video?: string;
   thread?: ThreadOptions;
   text: string;
@@ -38,10 +43,19 @@ export type Content = Slot & {
   kind: string;
   ai: boolean;
 };
+/** 같은 채널의 글을 다시 쓸 때 고르는 목적. */
+export const goals = ["인지도", "참여", "가입"] as const;
+export type Goal = (typeof goals)[number];
 export type Post = Content & {
+  goal?: Goal;
+  /** 서비스 설명에서 이 글이 다룰 한 문장. */
+  focus?: string;
+  launch?: import("./launch").Launch;
   event?: import("./promotion").Promotion;
   eventReview?: boolean;
   noteId?: string;
+  /** 원문 주소. */
+  link?: string;
   id: string;
   status: "초안" | "제외" | "예약" | "게시 중" | "실패" | "확인 불가" | "게시됨" | "직접 하기";
   author: string;
@@ -80,6 +94,7 @@ export type Note = {
   text: string;
   image: string;
   reason: string;
+  link?: string;
   author: string;
   at: string;
   editor?: string;
@@ -88,7 +103,14 @@ export type Note = {
 export type Notice = { id: string; mailEvent?: string; topic: string; text: string; at: string; page: string };
 export const topics = ["초안", "예약", "게시", "성과", "소재", "조언", "계정"];
 export type Studio = {
+  series?: import("./series").Series[];
+  milestones?: import("./milestones").Milestone[];
+  servicePage?: import("./page-changes").ServicePage;
   featuresDate?: string;
+  aiIdleDays?: number;
+  /** 스레드 글만 반말로 쓴다. 인스타그램은 프로젝트 말투를 따른다. */
+  casual?: boolean;
+  aiIdleTeam?: boolean;
   ages?: Partial<Record<Provider, { rows: Row[]; reason?: string }>>;
   logo?: string;
   brandColor?: string;
@@ -133,7 +155,7 @@ export type Studio = {
   auto: Partial<Record<Provider, boolean>>;
 };
 export const projectSource = (b: Pick<Brand, "name" | "features" | "mood">, s: Studio) =>
-  JSON.stringify([b.name, b.features, b.mood, s.logo, s.banned, s.brandColor, s.typeface]);
+  JSON.stringify([b.name, b.features, b.mood, s.casual ?? false, s.logo, s.banned, s.brandColor, s.typeface]);
 
 export function cadenceSource(s: Studio) {
   const { draftDay, channels: plan } = s.cadence;
@@ -194,8 +216,18 @@ export const emptyContent = (today: string): Content => ({
   alt: "",
   ai: false,
 });
+/** 연속 글은 앞 글이 올라간 뒤 답글로 이어야 해서 자동으로 게시하지 않는다. */
+export const isChain = (c: Pick<Content, "channel" | "parts">) => c.channel === "스레드" && !!c.parts?.length;
+export const chainNotice = "스레드 연속 글은 자동으로 게시할 수 없습니다. '직접 게시'를 골라 차례대로 올려 주세요.";
 export function issues(c: Content, banned: string) {
-  const list = checkPost(c.channel, c.text, !!(c.image || c.video));
+  const list: PostIssue[] = isChain(c)
+    ? c.parts!.flatMap((p, i) => p.text.trim()
+      ? checkPost(c.channel, p.text, false).filter((issue) => !issue.fix).map(({ message }) => ({ message: i + 1 + "번째 글 · " + message }))
+      : [{ message: i + 1 + "번째 글을 입력해 주세요." }])
+    : checkPost(c.channel, c.text, !!(c.image || c.video));
+  // 광고 표시는 이어지는 글 전체를 보고 첫 글에 있는지 확인한다.
+  if (isChain(c)) list.push(...checkPost(c.channel, c.text, false).filter((issue) => issue.fix).map(({ message }) => ({ message })));
+  if (c.channel === "인스타그램" && c.parts?.some((p) => !p.text.trim())) list.push({ message: "비어 있는 카드 문안을 채우거나 빼 주세요." });
   list.push(...checkMedia(c));
   if (!c.text.trim()) list.push({ message: "내용을 입력해 주세요." });
   for (const word of banned

@@ -3,15 +3,19 @@ import { db, loadSpace, save, studio } from "./db";
 import { requireUser } from "./supabase/server";
 import { aiRequest } from "./quota";
 import { reserveAI, settleAI } from "./ai-ledger";
+import { seal } from "./providers";
+import { recordVisit } from "./ai-idle";
 import { runCodex } from "./codex-runner";
+import { runClaude } from "./claude-runner";
 import { generateText } from "./ai-text";
 import { runProject } from "./worker";
-import { dateOf, initial, weekday } from "./studio";
+import { addDays, dateOf, emptyContent, initial, weekday } from "./studio";
 import { WEEKDAYS } from "./cadence";
 import { updateAI } from "../app/(app)/projects/[id]/ai-actions";
 import { runGeneration } from "./generation";
 
 vi.mock("./codex-runner", () => ({ runCodex: vi.fn() }));
+vi.mock("./claude-runner", () => ({ runClaude: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("./supabase/server", () => ({ requireUser: vi.fn() }));
@@ -42,6 +46,8 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("스페이스별 AI 권한과 
   beforeEach(async () => {
     vi.stubEnv("DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:54322/postgres");
     vi.mocked(runCodex).mockReset();
+    vi.mocked(runClaude).mockReset();
+    vi.stubEnv("MORAK_CLAUDE_CODE", "");
     vi.stubEnv("MORAK_CODEX_IMAGE", "");
     vi.stubEnv("TOKEN_KEY", "ab".repeat(32));
     vi.stubEnv("RESEND_API_KEY", "");
@@ -83,7 +89,7 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("스페이스별 AI 권한과 
     expect(team?.ai).toBe(true);
     expect(team?.aiManagement).toBeNull();
     expect(mine?.aiManagement).toMatchObject({ limit: 1250000,
-      usage: [{ person: member, requests: 1, spent: 600, held: 0, tokens: 120 }] });
+      usage: [{ person: member, requests: 1, spent: 400, held: 0, tokens: 120 }] });
     expect(JSON.stringify([team, mine])).not.toContain(key);
     expect(JSON.stringify([team, mine])).not.toContain(record.secret);
     expect(new Headers(send.mock.calls[0][1]?.headers).get("x-api-key")).toBe(key);
@@ -92,6 +98,86 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("스페이스별 AI 권한과 
     await ask(other);
     expect(send).toHaveBeenCalledTimes(1);
     expect((await loadSpace(other, owner))?.ai).toBe(false);
+  });
+
+  test("구독 토큰은 저장하지 않고 Claude Code는 내 컴퓨터에서 소유자만 쓴다", async () => {
+    const token = "sk-ant-oat01-" + crypto.randomUUID(), local = "http://127.0.0.1:3217";
+    const code = { op: "create", provider: "claude-code", dollars: "1.25" } as const;
+    vi.stubEnv("APP_URL", local);
+    expect((await updateAI(id, 0, code)).error).toContain("소유자의 컴퓨터");
+    vi.stubEnv("MORAK_CLAUDE_CODE", "/opt/claude");
+    vi.stubEnv("APP_URL", "https://example.com");
+    expect((await updateAI(id, 0, code)).error).toContain("소유자의 컴퓨터");
+    vi.stubEnv("APP_URL", local);
+    expect((await updateAI(id, 0, { ...create, key: token })).error).toContain("저장하지 않습니다");
+    expect((await updateAI(id, 0, code)).error).toBe("");
+    expect((await loadSpace(id, owner))?.aiManagement).toMatchObject({ claudeCode: true, oldToken: false });
+    // 전에 저장한 토큰은 남아 있어도 쓰지 않는다.
+    const [saved] = await db()`select secret from private.ai_key where brand=${id}`;
+    await db()`update private.ai_key set secret=${seal({ access: token }, "claude:" + id)} where brand=${id}`;
+    expect((await loadSpace(id, owner))?.aiManagement).toMatchObject({ claudeCode: false, oldToken: true });
+    await expect(generateText("질문", {}, await request(owner))).rejects.toThrow("더 이상 쓰지 않습니다");
+    await db()`update private.ai_key set secret=${saved.secret} where brand=${id}`;
+    await expect(generateText("질문", {}, await request())).rejects.toThrow("프로젝트 소유자만");
+    vi.mocked(runClaude).mockResolvedValueOnce({ text: "답변", usage: { input_tokens: 100, output_tokens: 20 } });
+    expect(await generateText("질문", {}, await request(owner))).toBe("답변");
+    vi.mocked(runClaude).mockResolvedValueOnce({ status: 401 });
+    await expect(generateText("질문", {}, await request(owner))).rejects.toThrow("로그인되어 있지 않습니다");
+    vi.mocked(runClaude).mockRejectedValueOnce(Error("중단"));
+    await expect(generateText("질문", {}, await request(owner))).rejects.toThrow("예상 비용을 보류");
+    expect(send).not.toHaveBeenCalled();
+    const rows = await db()`select status, micro_usd::int cost from private.ai_usage where brand=${id} order by at`;
+    expect(rows.map((r) => r.status)).toEqual(["settled", "rejected", "unknown"]);
+    expect(rows.map((r) => r.cost).slice(0, 2)).toEqual([400, 0]);
+    vi.stubEnv("APP_URL", "https://example.com");
+    await expect(generateText("질문", {}, await request(owner))).rejects.toThrow("소유자의 컴퓨터");
+    expect(runClaude).toHaveBeenCalledTimes(3);
+  });
+
+  test("목적별 다시 쓰기는 원본 옆에 새 초안을 저장하고 AI가 없거나 목적이 틀리면 남기지 않는다", async () => {
+    const original = { ...emptyContent(addDays(dateOf(), 2)), id: crypto.randomUUID(), status: "초안" as const, author: owner,
+      text: "하루 기록을 모아요. 프로필에서 확인하세요.", source: "하루 기록을 모아요.", why: "", revision: 0, history: [] };
+    await db().begin(async (tx) => {
+      const { s } = await studio(tx, id);
+      s.posts = [original];
+      await save(tx, id, s);
+    });
+    const { version } = (await loadSpace(id, owner))!;
+    const rewrite = (version: number, reason: string) => runGeneration({
+      id, version, user: member, op: "목적별 다시 쓰기", key: original.id, reason, text: "", channel: "스레드",
+    });
+    await expect(rewrite(version, "가입")).rejects.toThrow("AI를 연결");
+    expect((await updateAI(id, version, create)).error).toBe("");
+    await expect(rewrite(version + 1, "판매")).rejects.toThrow("목적을 골라");
+    expect(send).not.toHaveBeenCalled();
+    send.mockResolvedValueOnce(Response.json({ stop_reason: "end_turn", usage: { input_tokens: 100, output_tokens: 20 },
+      content: [{ type: "text", text: "오늘 한 일을 적어 보세요. 지금 가입해 보세요." }] }));
+    expect(await rewrite(version + 1, "가입")).toMatchObject({ next: "drafts" });
+    const { posts } = (await loadSpace(id, owner))!.s;
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toEqual(original);
+    expect(posts[0]).toMatchObject({ goal: "가입", author: member, status: "초안", source: original.source, time: "10:30" });
+  });
+
+  test("답을 기다리는 동안 스레드 게시 설정이 바뀌면 옛 설정으로 저장하지 않는다", async () => {
+    const original = { ...emptyContent(addDays(dateOf(), 2)), id: crypto.randomUUID(), status: "초안" as const, author: owner,
+      text: "하루 기록을 모아요. 프로필에서 확인하세요.", source: "하루 기록을 모아요.", why: "", revision: 0, history: [], thread: { ghost: true } };
+    const update = (posts: (typeof original)[]) => db().begin(async (tx) => {
+      const { s } = await studio(tx, id);
+      s.posts = posts;
+      await save(tx, id, s);
+    });
+    await update([original]);
+    expect((await updateAI(id, (await loadSpace(id, owner))!.version, create)).error).toBe("");
+    const { version } = (await loadSpace(id, owner))!;
+    send.mockImplementationOnce(async () => {
+      await update([{ ...original, thread: { ghost: false } }]);
+      return Response.json({ stop_reason: "end_turn", usage: { input_tokens: 100, output_tokens: 20 },
+        content: [{ type: "text", text: "오늘 한 일을 적어 보세요. 지금 가입해 보세요." }] });
+    });
+    await expect(runGeneration({ id, version, user: member, op: "목적별 다시 쓰기", key: original.id, reason: "가입", text: "", channel: "스레드" }))
+      .rejects.toThrow("바뀌었습니다");
+    expect((await loadSpace(id, owner))!.s.posts).toHaveLength(1);
   });
 
   test("교체와 삭제는 대기 중인 요청을 막고 이번 달 사용량을 유지한다", async () => {
@@ -106,9 +192,9 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("스페이스별 AI 권한과 
     expect((await updateAI(id, 2, { op: "delete" })).error).toBe("");
     await expect(generateText("", {}, fresh)).rejects.toThrow("키가 바뀌");
     expect(await request()).toBeUndefined();
-    expect((await loadSpace(id, owner))?.aiManagement?.usage[0].spent).toBe(1200);
+    expect((await loadSpace(id, owner))?.aiManagement?.usage[0].spent).toBe(800);
     expect((await updateAI(id, 3, create)).error).toBe("");
-    expect((await loadSpace(id, owner))?.aiManagement?.usage[0].spent).toBe(1200);
+    expect((await loadSpace(id, owner))?.aiManagement?.usage[0].spent).toBe(800);
     await db()`delete from private.team where brand=${id}`;
     await expect(generateText("", {}, await request())).rejects.toThrow("접근 권한");
     expect(send).toHaveBeenCalledTimes(2);
@@ -123,14 +209,14 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("스페이스별 AI 권한과 
       expect.arrayContaining([expect.stringContaining("보류"), expect.stringContaining("예산")]));
     expect(send).toHaveBeenCalledTimes(1);
     const held = (await loadSpace(id, owner))?.aiManagement?.usage[0].held;
-    expect(held).toBeGreaterThan(75000);
+    expect(held).toBeGreaterThan(50000);
     await db()`update private.ai_usage set at=(date_trunc('month', now() at time zone 'Asia/Seoul')
       at time zone 'Asia/Seoul') - interval '1 second' where brand=${id}`;
     send.mockResolvedValueOnce(new Response(null, { status: 401 }));
     await expect(generateText("", {}, auto)).rejects.toThrow("거절");
     await generateText("", {}, auto);
     expect((await loadSpace(id, owner))?.aiManagement?.usage).toEqual([
-      { provider: "claude", person: null, spent: 600, held: 0, requests: 2, tokens: 120 },
+      { provider: "claude", person: null, spent: 400, held: 0, requests: 2, tokens: 120 },
     ]);
   });
 
@@ -147,6 +233,113 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("스페이스별 AI 권한과 
     expect(latest.s.notices.some((n) => n.text.includes("예산"))).toBe(true);
     expect(latest.s.posts).toHaveLength(0);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  describe("접속이 없을 때 자동 AI 멈춤", () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86400000);
+    // 마지막 사람 기록을 days일 전으로 돌린다.
+    async function leave(days: number) {
+      await db()`update public.brand set created_at=${ago(days)} where id=${id}`;
+      await db()`update private.activity set at=${ago(days)} where brand=${id}`;
+    }
+    async function prepare(patch: Partial<ReturnType<typeof initial>> = {}) {
+      expect((await updateAI(id, 0, create)).error).toBe("");
+      await db().begin(async (tx) => {
+        const { s } = await studio(tx, id);
+        s.cadence.draftDay = WEEKDAYS[weekday(dateOf())];
+        s.auto = { threads: true };
+        await save(tx, id, { ...s, ...patch });
+      });
+    }
+    const state = async () => (await db().begin((tx) => studio(tx, id))).s;
+    const visitBy = (user: string) => db().begin((tx) => recordVisit(tx, id, user));
+
+    test("기간이 지나면 AI를 부르지 않고 초안도 만들지 않으며 한 번만 알린다", async () => {
+      await prepare();
+      await visitBy(member);
+      await leave(15);
+      // 자동 작업이 남긴 기록은 접속이 아니다.
+      await db()`insert into private.activity(brand,person,action) values(${id},null,'게시 시도')`;
+      await runProject(id);
+      await runProject(id);
+      const s = await state();
+      expect(send).not.toHaveBeenCalled();
+      expect(s.posts).toHaveLength(0);
+      const notices = s.notices.filter((n) => n.id === "ai-idle");
+      expect(notices).toHaveLength(1);
+      expect(notices[0].text).toContain("14일 동안");
+      await expect(generateText("", {}, await request(null))).rejects.toThrow("자동 AI 요청을 멈췄습니다");
+      expect((await loadSpace(id, owner))?.aiManagement?.usage).toHaveLength(0);
+      // 사람이 직접 누른 요청은 그대로 보낸다.
+      await expect(generateText("", {}, await request())).resolves.toBe("답변");
+    });
+
+    test("기본 설정에서는 팀원만 접속해도 멈추고 소유자가 돌아오면 자동 요청을 허용한다", async () => {
+      await prepare();
+      await leave(30);
+      await visitBy(member);
+      await runProject(id);
+      expect(send).not.toHaveBeenCalled();
+      expect((await state()).lastWeek).toBe(dateOf());
+      await visitBy(owner);
+      await runProject(id);
+      expect(send).not.toHaveBeenCalled();
+      await expect(generateText("", {}, await request(null))).resolves.toBe("답변");
+    });
+
+    test("팀원 접속을 포함하면 한 명이라도 접속한 다음 예정일부터 다시 AI를 부른다", async () => {
+      await prepare({ aiIdleTeam: true });
+      await leave(15);
+      await runProject(id);
+      expect(send).not.toHaveBeenCalled();
+      await visitBy(member);
+      await db().begin(async (tx) => {
+        const { s } = await studio(tx, id);
+        delete s.lastWeek;
+        await save(tx, id, s);
+      });
+      await runProject(id);
+      expect(send).toHaveBeenCalled();
+    });
+
+    test("기간 안이거나 멈추지 않음을 고르면 계속 만든다", async () => {
+      await prepare();
+      await leave(13);
+      await runProject(id);
+      expect(send).toHaveBeenCalledTimes(1);
+      const { version } = (await loadSpace(id, owner))!;
+      expect((await updateAI(id, version, { op: "idle", days: 0 })).error).toBe("");
+      await leave(400);
+      await expect(generateText("", {}, await request(null))).resolves.toBe("답변");
+      expect((await updateAI(id, version + 1, { op: "idle", days: 3 })).error).toBe("");
+      await leave(4);
+      await expect(generateText("", {}, await request(null))).rejects.toThrow("멈췄습니다");
+    });
+
+    test("멈춘 동안에도 승인한 예약은 그대로 둔다", async () => {
+      const post = { ...emptyContent(addDays(dateOf(), 2)), id: crypto.randomUUID(), status: "예약" as const, author: owner,
+        text: "승인한 글", source: "", why: "", revision: 0, history: [], account: "acct" };
+      await prepare({ posts: [post] });
+      await leave(30);
+      await runProject(id);
+      const s = await state();
+      expect(s.notices.some((n) => n.id === "ai-idle")).toBe(true);
+      expect(s.posts).toEqual([post]);
+    });
+
+    test("소유자만 바꾸고 접속은 한 시간에 한 번만 남기며 팀원 활동에는 보이지 않는다", async () => {
+      await prepare();
+      login(member);
+      const { version } = (await loadSpace(id, member))!;
+      expect((await updateAI(id, version, { op: "idle", days: 3 })).error).toContain("소유자");
+      login(owner);
+      expect((await updateAI(id, version, { op: "idle", days: 5 as 3 })).error).not.toBe("");
+      await visitBy(member);
+      await visitBy(member);
+      const [row] = await db()`select count(*)::int n from private.activity where brand=${id} and action='접속'`;
+      expect(row.n).toBe(1);
+      expect((await loadSpace(id, owner))?.history.some((h) => h.action === "접속")).toBe(false);
+    });
   });
 
   test("Codex 전용 환경과 소유자 권한을 검사하고 동시에 온 팀원과 예약 요청을 한 번만 실행한다", async () => {
@@ -197,7 +390,7 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("스페이스별 AI 권한과 
     expect(new Headers(init?.headers).has("x-api-key")).toBe(false);
     expect(JSON.parse(String(init?.body))).toMatchObject({ store: false, max_output_tokens: 5000 });
     const usage = (await loadSpace(id, owner))?.aiManagement?.usage;
-    expect(usage).toMatchObject([{ provider: "claude", spent: 600 }, { provider: "openai", spent: 128 }]);
+    expect(usage).toMatchObject([{ provider: "claude", spent: 400 }, { provider: "openai", spent: 128 }]);
     await updateAI(id, 2, { op: "budget", dollars: "0" });
     await expect(generateText("", {}, await request())).rejects.toThrow("예산");
     expect(send).toHaveBeenCalledTimes(2);
@@ -209,6 +402,7 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("스페이스별 AI 권한과 
     s.setup = 0;
     s.cadence.channels.스레드 = { days: [...WEEKDAYS], perDay: 1 };
     s.cadence.channels.인스타그램 = { days: [], perDay: 1 };
+    await db()`update public.brand set features=${WEEKDAYS.map((day) => day + "에는 다른 기능을 씁니다.").join(" ")} where id=${id}`;
     await db().begin((tx) => save(tx, id, s));
     await updateAI(id, 1, { op: "create", provider: "codex", key: crypto.randomUUID(), runs: "1" });
     const call = (version: number, op = "일주일 초안") => runGeneration({
@@ -247,7 +441,7 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("스페이스별 AI 권한과 
     send.mockResolvedValueOnce(Response.json({ stop_reason: "max_tokens", usage: { input_tokens: 10, output_tokens: 10 },
       content: [{ type: "text", text: "미완성 문장" }] }));
     await expect(generateText("", {}, await request())).rejects.toThrow("끝내지 못했습니다");
-    expect((await loadSpace(id, owner))?.aiManagement?.usage[0].spent).toBe(180);
+    expect((await loadSpace(id, owner))?.aiManagement?.usage[0].spent).toBe(120);
   });
 
   test("세 프로젝트가 동시에 Codex 실행을 요청하면 두 곳만 횟수를 쓰고 종료 후 새 요청이 들어간다", async () => {

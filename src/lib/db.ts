@@ -46,7 +46,7 @@ export async function loadSpace(id: string, user: string) {
       : [];
     const history = await sql<
       { person: string; action: string; at: string }[]
-    >`select person,action,at::text from private.activity where brand=${id} order by id desc limit 200`;
+    >`select person,action,at::text from private.activity where brand=${id} and action<>'접속' order by id desc limit 200`;
     const accounts = await sql<
       { provider: Provider; handle: string; expires: string; problem: string | null; scopes: string; remote: string }[]
     >`select provider,handle,expires::text,problem,scopes,remote from private.connection where brand=${id}`;

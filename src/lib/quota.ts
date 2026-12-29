@@ -1,17 +1,9 @@
-import type { AiProvider } from "./ai-providers";
+import { CLAUDE_CODE, generationActions, isClaudeSubscription, type AiProvider } from "./ai-providers";
+import { open } from "./providers";
 import type { Tx } from "./db";
 import { ensure } from "./input";
 
-export const generationActions = [
-  "시작",
-  "일주일 초안",
-  "소재로 만들기",
-  "다시 쓰기",
-  "검색어로 만들기",
-  "다시 만들기",
-  "모두 다시 만들기",
-  "질문",
-];
+export { generationActions };
 
 export async function chargeAI(sql: Tx, id: string, user: string, op: string, key = "") {
   const [usage] = await sql`select count(*)::int as n from private.activity
@@ -40,9 +32,26 @@ export function codexReady() {
   return /^sha256:[a-f0-9]{64}$/.test(process.env.MORAK_CODEX_IMAGE ?? "");
 }
 
+/** Claude Code는 소유자가 자기 컴퓨터에서 쓸 때만 실행한다. 공개 주소로 띄운 서버에서는 켜지지 않는다. */
+export function claudeCodeReady() {
+  const url = URL.parse(process.env.APP_URL ?? "");
+  return !!process.env.MORAK_CLAUDE_CODE?.startsWith("/") && !!url && ["127.0.0.1", "localhost"].includes(url.hostname);
+}
+
+/** 화면에 연결 방식을 알려 준다. 저장한 값 자체는 내보내지 않는다. */
+function claudeKind(brand: string, key?: { provider?: string; secret?: string }) {
+  if (key?.provider !== "claude" || !key.secret || !encryptionReady()) return { claudeCode: false, oldToken: false };
+  try {
+    const { access } = open(key.secret, "claude:" + brand);
+    return { claudeCode: access === CLAUDE_CODE, oldToken: isClaudeSubscription(access) };
+  } catch {
+    return { claudeCode: false, oldToken: false };
+  }
+}
+
 type Usage = { provider: AiProvider; person: string | null; requests: number; tokens: number; spent: number; held: number };
 export async function aiOverview(sql: Tx, brand: string, owner: boolean) {
-  const [key] = await sql`select provider, monthly_limit, monthly_runs from private.ai_key where brand=${brand}`;
+  const [key] = await sql`select provider, secret, monthly_limit, monthly_runs from private.ai_key where brand=${brand}`;
   const ai = !!key && encryptionReady() && (key.provider !== "codex" || codexReady());
   const aiProvider = (key?.provider ?? null) as AiProvider | null;
   if (!owner) return { ai, aiProvider, aiManagement: null };
@@ -51,8 +60,8 @@ export async function aiOverview(sql: Tx, brand: string, owner: boolean) {
       coalesce(sum(micro_usd) filter (where status='settled'),0)::float8 spent,
       coalesce(sum(micro_usd) filter (where status in ('pending','unknown')),0)::float8 held
     from private.ai_usage where brand=${brand} and at>=${monthStart(sql)} group by person, provider order by person, provider`;
-  return { ai, aiProvider, aiManagement: {
-    ready: encryptionReady(), codexReady: codexReady(),
+  return { ai, aiProvider, aiManagement: { ...claudeKind(brand, key),
+    ready: encryptionReady(), codexReady: codexReady(), claudeCodeReady: claudeCodeReady(),
     limit: key ? Number(key.monthly_limit) : null, runs: (key?.monthly_runs ?? null) as number | null, usage: [...usage],
   } };
 }

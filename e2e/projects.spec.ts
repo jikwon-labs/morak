@@ -1,3 +1,4 @@
+import postgres from "postgres";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -414,6 +415,159 @@ test("여러 이미지의 순서와 설명은 임시저장과 초안 편집 뒤�
   await expect(page.getByRole("img", { name: "처음", exact: true })).toBeVisible();
 });
 
+test("저장하기 전 본문과 이미지 순서를 채널별 미리보기에서 확인한다", async ({ page }, info) => {
+  await login(page);
+  await addProject(page, "미리보기 시험");
+  const root = page.url();
+  const buffer = await page.screenshot({ clip: { x: 0, y: 0, width: 80, height: 80 } });
+  await page.goto(root + "?view=write");
+  await page.getByText("게시 미리보기", { exact: true }).click();
+  const threads = page.getByRole("region", { name: "스레드 게시 미리보기" });
+  const instagram = page.getByRole("region", { name: "인스타그램 게시 미리보기" });
+  await expect(threads.getByText("본문을 입력하면")).toBeVisible();
+  await page.getByLabel("콘텐츠 내용").fill("첫 줄\n\n셋째 줄 https://example.com/" + "a".repeat(80));
+  const body = threads.getByText("첫 줄");
+  expect(await body.innerText()).toMatch(/^첫 줄\n\n셋째 줄/);
+  await page.locator('input[type="file"][accept*="image"]').first().setInputFiles(
+    ["a", "b"].map((name) => ({ name: name + ".png", mimeType: "image/png", buffer })),
+  );
+  await page.getByLabel("1번째 이미지 대체 텍스트").fill("처음");
+  await page.getByLabel("2번째 이미지 대체 텍스트").fill("다음");
+  await expect(threads.getByRole("img", { name: "처음" })).toBeVisible();
+  await page.getByRole("button", { name: "앞으로", exact: true }).last().click();
+  await expect(threads.getByRole("img", { name: "다음" })).toBeVisible();
+  await page.getByRole("group", { name: "게시할 채널" }).getByRole("button", { name: "인스타그램" }).click();
+  await expect(threads).toHaveCount(0);
+  await instagram.getByRole("button", { name: "다음 이미지" }).click();
+  await expect(instagram.getByRole("img", { name: "처음" })).toBeVisible();
+  await expect(instagram.getByText("2 / 2")).toBeVisible();
+  await page.getByRole("button", { name: "이미지 삭제" }).last().click();
+  await expect(instagram.getByRole("img", { name: "다음" })).toBeVisible();
+  await expect(instagram.getByRole("button", { name: "다음 이미지" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await instagram.screenshot({ path: info.outputPath("instagram-preview.png") });
+});
+
+test("AI를 연결하기 전에는 목적별 다시 쓰기의 조건을 알려 준다", async ({ page }, info) => {
+  await login(page);
+  await addProject(page, "목적 시험");
+  await page.goto(page.url() + "?view=write");
+  await page.getByLabel("콘텐츠 내용").fill("기록을 날짜별로 볼 수 있어요.");
+  await page.getByRole("button", { name: "초안 저장" }).click();
+  await expect(page).toHaveURL(/view=drafts/);
+  const card = page.locator("main article").first();
+  await card.getByRole("button", { name: "목적별 다시 쓰기" }).click();
+  await expect(card.getByText("AI를 연결하면")).toBeVisible();
+  for (const goal of ["인지도", "참여", "가입"]) await expect(card.getByRole("button", { name: goal, exact: true })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await card.screenshot({ path: info.outputPath("goal-card.png") });
+  await card.getByRole("button", { name: "취소" }).click();
+  await expect(card.getByRole("button", { name: "직접 수정" })).toBeVisible();
+});
+
+test("소재 하나로 출시 글을 묶어 만들고 출시일을 바꾸면 예약을 풀어 다시 확인한다", async ({ page }, info) => {
+  test.setTimeout(60000);
+  await login(page);
+  await addProject(page, "출시 시험");
+  const root = page.url();
+  const day = (n: number) => new Date(Date.now() + (n * 24 + 9) * 3600000).toISOString().slice(0, 10);
+  await page.goto(root + "?view=materials");
+  await page.getByPlaceholder("겪은 일이나 사용자 반응을").fill("기록을 태그로 묶는 기능이에요. 기록 화면에서 태그를 눌러 고를 수 있어요.");
+  await page.getByRole("button", { name: "추가", exact: true }).click();
+  await page.getByRole("button", { name: "출시 글 묶음" }).click();
+  await page.getByLabel("출시일").fill(day(10));
+  await page.screenshot({ path: info.outputPath("launch-form.png"), fullPage: true });
+  await page.getByRole("button", { name: "출시 글 만들기" }).click();
+  await expect(page).toHaveURL(/view=drafts/);
+  const cards = page.locator("main article");
+  await expect(cards).toHaveCount(3);
+  for (const [i, step, at] of [[0, "티저", 7], [1, "출시 소개", 10], [2, "활용 팁", 13]] as const) {
+    await expect(cards.nth(i)).toContainText(step + " · " + day(at) + " 10:00");
+    await expect(cards.nth(i)).toContainText(step + " · 출시일 " + day(10));
+  }
+  await cards.nth(1).getByRole("button", { name: "승인하고 예약" }).click();
+  await expect(page.getByRole("heading", { name: "예약된 콘텐츠 1개" })).toBeVisible();
+  await page.goto(root + "?view=drafts");
+  await expect(cards).toHaveCount(2);
+  await cards.first().getByText("출시일 변경", { exact: true }).click();
+  await cards.first().getByLabel("새 출시일").fill(day(12));
+  await cards.first().getByRole("button", { name: "출시일 바꾸기" }).click();
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(1)).toContainText("출시 소개 · " + day(12) + " 10:00");
+  await expect(cards.first()).toContainText("이전 출시일");
+  await page.screenshot({ path: info.outputPath("launch-review.png"), fullPage: true });
+  await expect(cards.nth(1).getByRole("button", { name: "승인하고 예약" })).toBeDisabled();
+  await cards.nth(1).getByRole("button", { name: "본문 확인 완료" }).click();
+  await expect(cards.nth(1).getByRole("button", { name: "본문 확인 완료" })).toHaveCount(0);
+  await expect(cards.nth(1).getByRole("button", { name: "승인하고 예약" })).toBeEnabled();
+  await cards.first().getByRole("button", { name: "직접 수정" }).click();
+  await page.getByLabel("게시 날짜", { exact: true }).fill(day(12));
+  await expect(page.getByRole("alert").filter({ hasText: "출시일" })).toBeVisible();
+  await page.getByLabel("콘텐츠 내용").fill("새 출시일에 맞춰 고친 티저예요.");
+  await expect(page.getByRole("alert").filter({ hasText: "출시일 전으로" })).toBeVisible();
+  await page.getByLabel("게시 날짜", { exact: true }).fill(day(9));
+  await expect(page.getByRole("alert").filter({ hasText: "출시일" })).toHaveCount(0);
+  await page.getByRole("button", { name: "초안 저장" }).click();
+  await expect(page.getByLabel("콘텐츠 내용")).toHaveCount(0);
+  await expect(cards.first().getByRole("button", { name: "승인하고 예약" })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});
+
+test("긴 글을 연속 글과 카드뉴스 문안으로 나누고 순서를 바꿔 직접 게시로 넘긴다", async ({ page }, info) => {
+  test.setTimeout(60000);
+  await login(page);
+  await addProject(page, "긴 글 시험");
+  const root = page.url();
+  const shot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), name).toBe(false);
+    await page.screenshot({ path: info.outputPath(name + ".png"), fullPage: true });
+  };
+  const paragraphs = ["기록이 많아지자 원하는 내용을 찾기가 어려웠어요. 어떤 검색어를 써야 할지도 자주 잊었어요. 날짜를 하나씩 넘기며 찾은 적도 있어요.",
+    "처음에는 폴더를 만들었어요. 한 기록이 두 주제에 걸리면 어느 폴더에 넣을지 고르기 어려웠어요. 결국 폴더를 거의 쓰지 않았어요.",
+    "그래서 태그로 바꿨어요. 기록 화면에서 태그를 누르면 같은 주제를 모아 볼 수 있어요. 기록 하나에 태그를 여러 개 붙일 수도 있어요."];
+  await page.goto(root + "?view=materials");
+  await page.getByPlaceholder("겪은 일이나 사용자 반응을").fill(paragraphs.join("\n\n"));
+  await page.getByLabel("원문 링크").fill("https://example.com/blog/" + "tags-".repeat(20));
+  await page.getByRole("button", { name: "추가", exact: true }).click();
+  const material = page.locator("main article");
+  await material.getByText("긴 글 나누기", { exact: true }).click();
+  await shot("repurpose-form");
+  await material.getByRole("button", { name: "카드뉴스 문안 만들기" }).click();
+  await expect(page).toHaveURL(/view=drafts/);
+  await expect(page.getByRole("region", { name: "카드 문안" }).getByRole("listitem")).toHaveCount(3);
+  await shot("repurpose-cards");
+  await page.goto(root + "?view=materials");
+  await material.getByText("긴 글 나누기", { exact: true }).click();
+  await material.getByRole("button", { name: "스레드 연속 글 만들기" }).click();
+  await expect(page).toHaveURL(/view=drafts/);
+  const card = page.locator("main article").filter({ has: page.getByRole("region", { name: "연속 글" }) });
+  const items = card.getByRole("region", { name: "연속 글" }).getByRole("listitem");
+  await expect(items).toHaveCount(3);
+  await items.first().getByText("인용한 원문").click();
+  await expect(items.first().getByRole("blockquote")).toHaveText(paragraphs[0]);
+  await expect(items.first().getByRole("link", { name: "원문 열기" })).toHaveAttribute("href", /example\.com\/blog/);
+  await expect(card.getByRole("button", { name: "승인하고 예약" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "다시 만들기" })).toHaveCount(0);
+  await shot("repurpose-chain");
+  await card.getByRole("button", { name: "직접 수정" }).click();
+  await page.getByRole("button", { name: "3번째 글 위로" }).click();
+  await expect(page.getByLabel("2번째 글 문안")).toHaveValue(paragraphs[2]);
+  await page.getByLabel("1번째 글 문안").fill("가".repeat(501));
+  await expect(page.getByText("1번째 글 · 글자 수가 1자 초과됐습니다.")).toBeVisible();
+  await page.getByLabel("1번째 글 문안").fill("기록을 찾기 어려웠어요.");
+  await expect(page.getByRole("button", { name: "승인하고 예약" }).filter({ visible: true }).last()).toBeDisabled();
+  await shot("repurpose-editor");
+  await page.getByRole("button", { name: "초안 저장" }).click();
+  await expect(page.getByLabel("1번째 글 문안")).toHaveCount(0);
+  await expect(items.nth(0)).toContainText("기록을 찾기 어려웠어요.");
+  await expect(items.nth(1)).toContainText("그래서 태그로 바꿨어요.");
+  await card.getByRole("button", { name: "직접 게시" }).click();
+  await expect(page.getByRole("heading", { name: "예약된 콘텐츠 1개" })).toBeVisible();
+  await page.getByRole("button", { name: /직접 게시 · 기록을 찾기/ }).first().click();
+  await expect(page.getByRole("region", { name: "연속 글" }).getByRole("button", { name: "본문 복사" })).toHaveCount(3);
+  await shot("repurpose-manual");
+});
+
 test("검수와 연결 설정을 확인하고 공유를 중지하면 첨부도 닫힌다", async ({ page, request }, info) => {
   test.setTimeout(90000);
   await login(page);
@@ -544,6 +698,29 @@ test("서점 모임을 알리고 시간 변경 뒤 관련 글을 다시 검토�
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
+test("켜 둔 탭의 자동 새로고침은 접속으로 세지 않고 화면을 조작하면 센다", async ({ page }) => {
+  await login(page);
+  await page.clock.install();
+  const visits: string[] = [], refreshes: string[] = [];
+  page.on("request", (request) => {
+    if (!/\/projects\/[0-9a-f-]{36}/.test(request.url())) return;
+    // 접속 기록은 프로젝트 번호 하나만 보낸다.
+    if (request.method() === "POST" && /^\["[0-9a-f-]{36}"\]$/.test(request.postData() ?? "")) visits.push(request.url());
+    if (request.method() === "GET" && request.headers().rsc) refreshes.push(request.url());
+  });
+  await addProject(page, "접속 시험");
+  await expect.poll(() => visits.length).toBe(1);
+  const before = refreshes.length;
+  for (let i = 0; i < 3; i++) await page.clock.runFor(40 * 60000);
+  await expect.poll(() => refreshes.length).toBeGreaterThan(before);
+  expect(visits).toHaveLength(1);
+  await page.getByRole("heading", { name: "접속 시험" }).click();
+  await expect.poll(() => visits.length).toBe(2);
+  await page.getByRole("heading", { name: "접속 시험" }).click();
+  await page.waitForTimeout(300);
+  expect(visits).toHaveLength(2);
+});
+
 test("소유자가 Claude와 OpenAI, Codex 연결을 교체해도 원문은 보이지 않는다", async ({ page }) => {
   await login(page);
   await addProject(page, "팀 AI 설정 시험");
@@ -564,6 +741,18 @@ test("소유자가 Claude와 OpenAI, Codex 연결을 교체해도 원문은 보�
   await expect(panel.getByText(/남은 예산이 없어/)).toBeVisible();
   await page.reload();
   expect(await page.content()).not.toContain(key);
+  const idle = panel.getByLabel("접속이 없을 때 자동 AI 멈춤");
+  await expect(idle).toHaveValue("14");
+  await idle.selectOption("7");
+  await expect(panel.getByText("자동 멈춤 설정을 저장했습니다.")).toBeVisible();
+  await page.reload();
+  await expect(idle).toHaveValue("7");
+  const team = panel.getByLabel("팀원 접속도 포함");
+  await expect(team).not.toBeChecked();
+  await team.check();
+  await expect(panel.getByText("자동 멈춤 설정을 저장했습니다.")).toBeVisible();
+  await page.reload();
+  await expect(team).toBeChecked();
   await budget.fill("2.35");
   await panel.getByRole("button", { name: "예산 저장" }).click();
   await expect(panel.getByText(/남은 예산 \$2.35/)).toBeVisible();
@@ -611,3 +800,328 @@ test("소유자가 Claude와 OpenAI, Codex 연결을 교체해도 원문은 보�
   await panel.getByRole("button", { name: "연결 삭제" }).click();
   await expect(panel.getByText("AI 연결 · 등록 전")).toBeVisible();
 });
+
+test("목표를 넘긴 가입 기록은 확인 후 한 번만 소재로 저장하고 초안의 가격을 대조한다", async ({ page, request }) => {
+  await login(page);
+  await addProject(page, "소재 확인");
+  const root = page.url();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto(root + "?view=links");
+  await page.getByPlaceholder("링크 이름").fill("가입 안내");
+  await button("링크 만들기").click();
+  const destination = await page.getByText(/utm_content=/).first().textContent();
+  const link = new URL(destination!).searchParams.get("utm_content");
+  const data = { link, event: randomUUID(), kind: "sign_up" };
+  for (let i = 0; i < 2; i++) {
+    const response = await request.post("/api/events", { headers: { Origin: "https://example.com" }, data });
+    expect(response.status()).toBe(204);
+  }
+  await page.goto(root + "?view=materials");
+  await page.getByText("목표 추가", { exact: true }).click();
+  const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  async function register() {
+    await page.getByLabel("목표 건수").fill("1");
+    await page.getByLabel("집계 시작일").fill(today);
+    await page.getByLabel("집계 종료일").fill(today);
+    await button("목표 등록").click();
+  }
+  await register();
+  await expect(page.getByText(/추적 링크를 통한 가입 이벤트 1건/)).toBeVisible();
+  await expect(page.getByText("아직 저장한 소재가 없습니다.")).toBeVisible();
+  await button("소재로 저장").click();
+  await page.getByLabel("공개할 수치를 확인했습니다.").check();
+  await button("소재로 저장").click();
+  await expect(page.getByText(/근거 · 추적 링크/)).toBeVisible();
+  await register();
+  await expect(page.getByText(/같은 기간과 수치/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/추적 링크를 통한 가입 이벤트 1건/)).toHaveCount(1);
+  await expect(button("소재로 저장")).toHaveCount(0);
+  await page.getByPlaceholder(/겪은 일이나/).fill("월 12,900원");
+  await button("추가").click();
+  await expect(page.getByText("월 12,900원", { exact: true })).toBeVisible();
+  await page.goto(root + "?view=write");
+  const text = page.getByLabel("콘텐츠 내용");
+  await text.fill("월 9,900원입니다. 음성 인식 기능이 있어요.");
+  await button("제품 정보 확인").click();
+  await expect(page.getByText("가격 · 자료와 다름")).toBeVisible();
+  await expect(page.getByText("기능 · 확인할 자료 없음")).toBeVisible();
+  await expect(page.getByText(/소재함 · .*월 12,900원/)).toBeVisible();
+  await text.fill("월 12,900원입니다.");
+  await expect(page.getByText("가격 · 자료와 다름")).toHaveCount(0);
+  await button("제품 정보 확인").click();
+  await expect(page.getByText("가격 · 자료와 일치")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});
+
+test("페이지 변경을 검토한 뒤 문장을 저장하고 주소를 바꾸면 자동 확인과 비교 기준이 초기화된다", async ({ page }) => {
+  await login(page);
+  await addProject(page, "페이지 확인");
+  const root = page.url();
+  const id = new URL(root).pathname.split("/").at(-1)!;
+  // 외부 사이트를 바꾸지 않고 시험 프로젝트에만 비교 결과를 준비한다.
+  const sql = postgres("postgresql://postgres:postgres@127.0.0.1:54322/postgres", { max: 1 });
+  try {
+    const snapshot = {
+      url: "https://example.com/", at: new Date().toISOString(), watching: false,
+      lines: [...Array.from({ length: 20 }, (_, i) => "항목 " + i + " 저장 기능"), "월 9,900원"],
+      changes: [{ kind: "가격", before: ["월 4,900원"], after: ["월 9,900원"] }],
+    };
+    await sql`update private.studio set state=jsonb_set(state,'{servicePage}',${JSON.stringify(snapshot)}::text::jsonb),
+      version=version+1 where brand=${id}`;
+  } finally {
+    await sql.end();
+  }
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto(root + "?view=materials");
+  const proposal = page.getByRole("article").filter({ hasText: "가격 변경 제안" });
+  await expect(proposal).toContainText("월 4,900원");
+  await expect(proposal).toContainText("월 9,900원");
+  await button("매시간 자동 확인 켜기").click();
+  await expect(button("자동 확인 끄기")).toBeVisible();
+  await proposal.getByRole("button", { name: "이 문장 저장" }).click();
+  await expect(proposal.getByRole("button", { name: "저장됨" })).toBeDisabled();
+  await proposal.getByRole("button", { name: "제안 닫기" }).click();
+  await expect(proposal).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("근거 · 서비스 페이지 · https://example.com/")).toHaveCount(1);
+  await expect(button("저장됨")).toHaveCount(0);
+  await button("문장 더 보기").click();
+  await expect(button("저장됨")).toBeDisabled();
+  await expect(button("문장 더 보기")).toHaveCount(0);
+  await page.goto(root + "?view=settings");
+  await page.getByLabel("서비스 설명").fill("서비스를 이전했습니다. https://example.org/");
+  await page.locator("form").filter({ has: page.getByLabel("서비스 설명") }).getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByText("저장했습니다.")).toBeVisible();
+  await page.goto(root + "?view=materials");
+  await expect(page.getByText("https://example.org/", { exact: true })).toBeVisible();
+  await expect(button("자동 확인 끄기")).toHaveCount(0);
+  await expect(page.getByText(/마지막 확인 ·/)).toHaveCount(0);
+  await expect(page.getByText("근거 · 서비스 페이지 · https://example.com/")).toHaveCount(1);
+});
+
+test("초안의 가격을 고치면 게시 미리보기와 제품 정보 확인에 같은 본문을 쓴다", async ({ page }) => {
+  await login(page);
+  await addProject(page, "가격 검토");
+  await page.goto(page.url() + "?view=materials");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const current = "월 5,900원입니다.";
+  const old = "월 3,900원입니다.";
+  await page.getByLabel("분류", { exact: true }).selectOption("참고 자료");
+  await page.getByPlaceholder("겪은 일이나 사용자 반응").fill(current);
+  await button("추가").click();
+  await page.getByRole("article").filter({ hasText: current }).getByRole("button", { name: "초안 만들기" }).click();
+  await expect(page).toHaveURL(/view=drafts/);
+  await button("직접 수정").click();
+  await page.getByText("게시 미리보기", { exact: true }).click();
+  const preview = page.getByRole("region", { name: "스레드 게시 미리보기" });
+  await expect(page.getByText("제품 정보와 광고 표시는 지금 확인할 수 있습니다.", { exact: false })).toBeVisible();
+  const editor = page.getByLabel("콘텐츠 내용");
+  await editor.fill(old);
+  await button("제품 정보 확인").click();
+  await expect(preview).toContainText(old);
+  await expect(page.getByText("가격 · 자료와 다름", { exact: true })).toBeVisible();
+  await expect(page.getByText(/소재함 · 참고 자료.*5,900원/)).toBeVisible();
+  await editor.fill(current);
+  await expect(preview).toContainText(current);
+  await expect(page.getByText("가격 · 자료와 다름", { exact: true })).toHaveCount(0);
+  await button("제품 정보 확인").click();
+  await expect(page.getByText("가격 · 자료와 일치", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});
+
+test("연재 기획에서 게시한 회차를 확인하고 순서를 바꿔도 글의 예약 시각이 유지된다", async ({ page }, info) => {
+  test.setTimeout(60000);
+  await login(page);
+  await addProject(page, "연재 시험");
+  const root = page.url();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto(root + "?view=write");
+  await page.getByLabel("콘텐츠 내용").fill("첫 시제품을 만들었어요.");
+  await button("직접 게시").click();
+  await page.getByRole("button", { name: /직접 게시 · 첫 시제품/ }).click();
+  await button("게시된 글 확인 완료").click();
+  await expect(button("게시된 글 확인 완료")).toHaveCount(0);
+  await page.goto(root + "?view=write");
+  await page.getByLabel("콘텐츠 내용").fill("시제품을 고쳤어요.");
+  const date = await page.getByLabel("게시 날짜", { exact: true }).inputValue();
+  const time = "13:45";
+  await page.getByLabel("게시 시간", { exact: true }).fill(time);
+  await button("예약하기").click();
+  await expect(page).toHaveURL(/view=calendar/);
+  await page.goto(root + "?view=materials");
+  const panel = page.getByRole("region", { name: "연재 기획" });
+  await button("새 연재").click();
+  await panel.getByLabel("연재 주제").fill("사진 앱 만들기");
+  await button("회차와 간격 제안받기").click();
+  await expect(panel.getByLabel("발행 간격(일)")).toHaveValue("7");
+  await panel.getByLabel("1회 주제").fill("첫 시제품");
+  await panel.getByLabel("2회 주제").fill("시제품 개선");
+  await panel.getByLabel("3회 주제").fill("다음 실험");
+  const choose = async (i: number, text: string) => {
+    const select = panel.getByLabel(i + "회 연결할 글");
+    const option = select.locator("option").filter({ hasText: text });
+    await select.selectOption(await option.getAttribute("value") as string);
+  };
+  await choose(1, "첫 시제품을 만들었어요");
+  await choose(2, "시제품을 고쳤어요");
+  await button("연재 저장").click();
+  await expect(panel).toContainText("4회 중 1회 게시");
+  await expect(panel).toContainText("다음 주제 · 2회 · 시제품 개선");
+  const scheduled = panel.getByText(/예약 · .*시제품을 고쳤어요/);
+  const label = await scheduled.innerText();
+  expect(label).toContain(date + " " + time);
+  await button("회차 편집·글 연결").click();
+  await panel.getByRole("listitem").nth(1).getByRole("button", { name: /아래로/ }).click();
+  await expect(panel.getByLabel("3회 주제")).toHaveValue("시제품 개선");
+  await panel.getByLabel("발행 간격(일)").fill("4");
+  await button("연재 저장").click();
+  await expect(panel).toContainText("4일 간격");
+  await page.reload();
+  await expect(panel).toContainText("다음 주제 · 2회 · 다음 실험");
+  await expect(panel.getByRole("listitem").nth(2)).toContainText(label);
+  await expect(panel.getByRole("listitem").first()).toContainText("게시됨");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await panel.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await panel.screenshot({ path: info.outputPath("series.png") });
+  await button("연재 삭제").click();
+  await button("계획 삭제 확인").click();
+  await expect(panel.getByText("사진 앱 만들기")).toHaveCount(0);
+  await page.goto(root + "?view=calendar");
+  await expect(page.getByRole("heading", { name: "예약된 콘텐츠 1개" })).toBeVisible();
+  await page.getByRole("button", { name: /계정 연결 후 다시 승인해 주세요.*시제품을 고쳤어요/ }).click();
+  await expect(page.getByLabel("게시 날짜", { exact: true })).toHaveValue(date);
+  await expect(page.getByLabel("게시 시간", { exact: true })).toHaveValue(time);
+});
+
+test("홍보 시안을 보고 고른 한 장만 초안에 붙인다", async ({ page }, info) => {
+  await login(page);
+  await addProject(page, "모락 스튜디오");
+  const root = page.url();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto(root + "?view=write");
+  const uploads: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname.startsWith("/media/")) uploads.push(r.url());
+  });
+  const text = page.getByLabel("콘텐츠 내용");
+  await text.fill("하루의 기록을 한 장에 담아 보세요. 사진으로 남겨 보세요.");
+  await button("홍보 이미지 만들기").click();
+  await expect(page.getByLabel("홍보 문구")).toHaveValue("하루의 기록을 한 장에 담아 보세요.");
+  await button("기본 시안 만들기").click();
+  const preview = page.getByRole("img", { name: "홍보 이미지 미리보기" });
+  await expect(preview).toBeVisible();
+  await preview.screenshot({ path: info.outputPath("poster.png") });
+  await button("시안 버리기").click();
+  await expect(button("이미지 삭제")).toHaveCount(0);
+  await button("홍보 이미지 만들기").click();
+  await button("기본 시안 만들기").click();
+  await expect(preview).toBeVisible();
+  await text.fill("매일 밤 나만의 기록을 남겨요.");
+  await expect(button("이 이미지 첨부")).toHaveCount(0);
+  await page.getByLabel("홍보 문구").fill("매일 쓰는 사진 일기");
+  await button("기본 시안 만들기").click();
+  await expect(preview).toBeVisible();
+  expect(uploads).toEqual([]);
+  await button("이 이미지 첨부").click();
+  await expect(page.getByLabel("대체 텍스트")).toHaveValue("모락 스튜디오 · 매일 쓰는 사진 일기");
+  expect(uploads).toHaveLength(1);
+  await expect(page.getByLabel("AI로 생성한 이미지")).not.toBeChecked();
+  await expect(text).toHaveValue("매일 밤 나만의 기록을 남겨요.");
+  await button("초안 저장").click();
+  await expect(page).toHaveURL(/view=drafts/);
+  await page.reload();
+  const image = page.getByRole("img", { name: "모락 스튜디오 · 매일 쓰는 사진 일기" }).first();
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => [el.naturalWidth, el.naturalHeight])).toEqual([1080, 1350]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});
+
+if (process.env.E2E_AI_SETTINGS === "1") {
+  test("이 컴퓨터의 Claude Code를 연결해 일주일 치 초안을 만든다", async ({ page }) => {
+    await login(page);
+    await addProject(page, "Claude Code 확인");
+    const root = page.url();
+    await page.goto(root + "?view=settings");
+    const settings = page.locator("#ai-settings");
+    await settings.getByLabel("연결 방식").selectOption("claude-code");
+    await expect(settings.locator("input[type=password]")).toHaveCount(0);
+    await settings.getByLabel("월 예산(미국 달러)").fill("1");
+    await settings.getByRole("button", { name: "등록", exact: true }).click();
+    await expect(settings.getByText("AI 연결 · 이 컴퓨터의 Claude Code 사용 중")).toBeVisible();
+    await page.goto(root + "?view=drafts");
+    const happened = "모르는 분이 처음으로 문의를 남겼어요.";
+    await page.getByLabel(/이번 주에 처음 생긴 일/).fill(happened);
+    await page.getByRole("button", { name: "일주일 치 만들기" }).click();
+    await expect(page.getByText("시험용 글 1번입니다.").first()).toBeVisible({ timeout: 15_000 });
+    await page.reload();
+    await expect(page.getByText("시험용 글 1번입니다.").first()).toBeVisible();
+    // 등록한 주소가 있으면 스레드 초안에만 첫 답글이 붙는다.
+    const cards = page.locator("article").filter({ hasText: "시험용 글" });
+    const replies = page.getByText("첫 답글", { exact: true });
+    await expect(replies).toHaveCount(await cards.filter({ has: page.getByText("스레드", { exact: true }) }).count());
+    await expect(cards.filter({ has: page.getByText("인스타그램", { exact: true }) }).filter({ has: replies })).toHaveCount(0);
+    await page.goto(root + "?view=materials");
+    await expect(page.getByText(happened)).toHaveCount(1);
+
+    await page.goto(root + "?view=settings");
+    await page.getByLabel("서비스 설명").fill("여행 기록을 정리하는 앱이에요.");
+    await page.getByLabel("스레드 글만 반말로 쓰기").check();
+    await page.locator("form").filter({ has: page.getByLabel("서비스 설명") }).getByRole("button", { name: "저장", exact: true }).click();
+    await expect(page.getByText("저장했습니다.").first()).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("스레드 글만 반말로 쓰기")).toBeChecked();
+    await page.goto(root + "?view=drafts");
+    await expect(cards.first()).toBeVisible();
+    await expect(replies).toHaveCount(0);
+  });
+
+  test("AI 삽화를 문구 수정에 재사용하고 첨부한 뒤에만 생성 표시를 검사한다", async ({ page }) => {
+    await login(page);
+    await addProject(page, "삽화 확인");
+    const root = page.url();
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.goto(root + "?view=settings");
+    const settings = page.locator("#ai-settings");
+    await settings.getByLabel(/^Claude API 키/).fill("sk-ant-" + randomUUID());
+    await settings.getByLabel("월 예산(미국 달러)").fill("0");
+    await settings.getByRole("button", { name: "등록", exact: true }).click();
+    await expect(settings.getByText(/남은 예산이 없어/)).toBeVisible();
+    await page.goto(root + "?view=write");
+    const text = "여행 기록을 사진 한 장으로 정리해요.";
+    await page.getByLabel("콘텐츠 내용").fill(text);
+    // 예산이 0인 시험 프로젝트에서 외부 요청 없이 디자인 응답만 바꾼다.
+    let calls = 0;
+    await page.route("**/projects/**", async (route) => {
+      const request = route.request();
+      if (!request.headers()["next-action"] || !request.postData()?.endsWith(JSON.stringify(text) + "]"))
+        return route.continue();
+      calls++;
+      const response = await route.fetch();
+      const body = await response.text();
+      const layers = [20, 50, 80].map((x) => ({
+        shape: "circle", x, y: 50, width: 25, height: 50, color: "#f99a56", angle: 0,
+      }));
+      const art = { background: "#101820", layers };
+      await route.fulfill({ response, body: body.replace(/\{"art":null,"error":"[^"]+"\}/, JSON.stringify({ art, error: "" })) });
+    });
+    await button("홍보 이미지 만들기").click();
+    await button("AI로 시안 만들기 · 1회").click();
+    const preview = page.getByRole("img", { name: "홍보 이미지 미리보기" });
+    await expect(preview).toBeVisible();
+    await expect(page.getByText("AI 이미지 표시가 필요합니다.")).toHaveCount(0);
+    await page.getByLabel("홍보 문구").fill("같은 그림에 새 문구");
+    await button("같은 삽화로 다시 그리기 · 무료").click();
+    await expect(preview).toBeVisible();
+    await button("이 이미지 첨부").click();
+    await expect(page.getByLabel("대체 텍스트")).toHaveValue("삽화 확인 · 같은 그림에 새 문구");
+    expect(calls).toBe(1);
+    await expect(page.getByLabel("AI로 생성한 이미지")).toBeChecked();
+    await expect(page.getByLabel("AI로 생성한 이미지")).toBeDisabled();
+    await expect(page.getByText("AI 이미지 표시가 필요합니다.")).toBeVisible();
+    await button("표시 추가").click();
+    await expect(page.getByLabel("콘텐츠 내용")).toHaveValue(text + "\n[AI 생성 이미지]");
+    await button("초안 저장").click();
+    await expect(page).toHaveURL(/view=drafts/);
+  });
+}

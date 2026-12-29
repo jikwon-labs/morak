@@ -2,6 +2,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 function localSettings() {
   try {
@@ -26,6 +27,7 @@ const server = spawn("pnpm", ["exec", "next", "start", "-H", "127.0.0.1", "-p", 
     ...process.env,
     ...empty,
     MORAK_CODEX_IMAGE: process.env.E2E_AI_SETTINGS === "1" ? process.env.E2E_CODEX_IMAGE ?? "" : "",
+    MORAK_CLAUDE_CODE: process.env.E2E_AI_SETTINGS === "1" ? resolve("e2e/fake-claude.mjs") : "",
     TOKEN_KEY: process.env.E2E_AI_SETTINGS === "1" ? randomBytes(32).toString("hex") : "",
     DEMO_PAGES: "1",
     GOOGLE_LOGIN: "0",

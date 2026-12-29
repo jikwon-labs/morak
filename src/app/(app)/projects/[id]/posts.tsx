@@ -8,14 +8,18 @@ import { useStableRows } from "@/app/ui/stable-rows";
 import { Segment } from "@/app/ui/segment";
 import { WhenFields } from "@/app/ui/when";
 import { primaryButton, quietButton } from "@/app/styles";
-import { type Content, type Post, channels, providerOf, issues, kindLabel, postStatusLabel, emptyContent, dateOf, stamp, instant } from "@/lib/studio";
+import { type Content, type Post, channels, providerOf, issues, kindLabel, postStatusLabel, emptyContent, dateOf, stamp, instant, goals, isChain, chainNotice, joinParts } from "@/lib/studio";
 import { postLength, POST_LIMITS } from "@/lib/post-check";
 import { deadline, eventLabel, matchesEvent, projectPromotion, promotion, promotionIssue } from "@/lib/promotion";
+import { dateLabel } from "@/lib/launch";
+import { links } from "@/lib/rewrite-check";
 import { planOf } from "@/lib/cadence";
 import { sameSlot, nextFreeTime } from "@/lib/slot";
 import { Action, Copy, Form, useSpace, field, title, panel, muted, row } from "./shared";
 import { PostMedia, MediaPreview } from "./media";
-import { Proofreader } from "./proofreader";
+import { FactCheck, Proofreader } from "./proofreader";
+import { PublishPreview } from "./publish-preview";
+import { PartsEditor, PartsView } from "./parts";
 import { autosave } from "./actions";
 
 function ongoing(p: Post) {
@@ -51,12 +55,14 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
     }, 400);
   }
   const { channel, text, image, date, time } = c;
+  const chain = isChain(c);
   const option = (patch: NonNullable<Content["thread"]>) => update({ thread: { ...c.thread, ...patch } });
   const ready = accounts.find((a) => a.provider === providerOf(channel) && !a.problem);
   const problems = issues(c, s.banned);
   const event = post?.event ?? (post && promotion(post.source, post.date));
   const edited = post && { ...post, ...c, eventReview: post.eventReview &&
-    (text === post.text || (!!event && !matchesEvent(text, event))) };
+    (text === post.text || (!!event && !matchesEvent(text, event))),
+    launch: post.launch && { ...post.launch, review: text === post.text ? post.launch.review : undefined } };
   const warning = edited ? promotionIssue(edited, now) : "";
   const immediateWarning = edited ? promotionIssue(edited, now, true) : "";
   const taken = s.posts.filter((p) => p.id !== post?.id && ongoing(p));
@@ -76,14 +82,16 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
         </div>
       )}
       <div className={panel}>
-        <Segment
+        {c.parts ? <ChannelName channel={channel} /> : <Segment
           label="게시할 채널"
           options={channels}
           value={channel}
           onChange={(channel) => update({ channel })}
           mark={(channel) => <ChannelMark channel={channel} />}
-        />
-        <div className="rounded-lg border border-line-strong bg-page focus-within:border-focus">
+        />}
+        {c.parts && <PartsEditor channel={channel} parts={c.parts} link={post?.link}
+          onChange={(parts) => update({ parts, ...(chain && { text: joinParts(parts) }) })} />}
+        {!chain && <div className="rounded-lg border border-line-strong bg-page focus-within:border-focus">
           <textarea
             aria-label="콘텐츠 내용"
             placeholder="게시할 내용을 입력해 주세요."
@@ -96,12 +104,14 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
           <p className="px-3 pb-2 text-right text-muted tabular-nums">
             {postLength(channel, text)} / {POST_LIMITS[channel].length}
           </p>
-        </div>
-        <Proofreader text={text} onApply={(text) => update({ text })} />
+        </div>}
+        {chain ? <FactCheck text={text} /> : <Proofreader text={text} onApply={(text) => update({ text })} />}
         <PostMedia content={c} update={update} uploading={uploading} onBusy={setUploading} />
+        <PublishPreview content={c} handle={ready?.handle} />
         {(image || uploading) && (
           <label className={row}>
-            <input type="checkbox" disabled={uploading} checked={c.ai} onChange={(e) => update({ ai: e.target.checked })} />
+            <input type="checkbox" disabled={uploading || c.images?.some((item) => item.generated)} checked={c.ai}
+              onChange={(e) => update({ ai: e.target.checked, images: c.images?.map((item) => ({ ...item, marked: undefined })) })} />
             AI로 생성한 이미지
           </label>
         )}
@@ -168,6 +178,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
             추적 링크 관리
           </Link>
         </details>
+        {chain && <p className={muted}>{chainNotice}</p>}
         {text &&
           problems.map((i) => (
             <div key={i.message} className={row + " text-warn"}>
@@ -183,7 +194,13 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
           <WhenFields date={date} time={time} min={dateOf(now)} onChange={update} />
           <span className={muted}>한국 시간</span>
         </div>
-        {(event || post?.eventReview) && (
+        {post?.launch && (
+          <div className="space-y-1 rounded-lg border border-line p-3 text-sm">
+            <p>{post.launch.step} · 출시일 {post.launch.date}</p>
+            {warning && <p role="alert" className="text-warn">{warning}</p>}
+          </div>
+        )}
+        {!post?.launch && (event || post?.eventReview) && (
           <div className="space-y-1 rounded-lg border border-line p-3 text-sm">
             {event?.date && <p>행사 안내는 {eventLabel(event)} 게시할 수 있습니다.</p>}
             {warning && <p role="alert" className="text-warn">{warning}</p>}
@@ -207,7 +224,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
             )}
           </div>
         )}
-        {!ready ? (
+        {chain ? null : !ready ? (
           <p className={muted}>
             계정을 연결하기 전에도 예약할 수 있습니다.{" "}
             <Link className="underline" href={"?view=" + providerOf(channel)}>
@@ -247,14 +264,14 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
           </button>
           <button
             className={quietButton + " disabled:opacity-50"}
-            disabled={!worker || !ready || !!immediateWarning || !!problems.length || pending || uploading || changed || s.paused}
+            disabled={chain || !worker || !ready || !!immediateWarning || !!problems.length || pending || uploading || changed || s.paused}
             onClick={() => submit("지금 게시")}
           >
             지금 게시
           </button>
           <button
             className={primaryButton}
-            disabled={!!warning || !!problems.length || !date || !time || pending || uploading || changed}
+            disabled={chain || !!warning || !!problems.length || !date || !time || pending || uploading || changed}
             onClick={() => submit("예약")}
           >
             {clash ? "그대로 예약하기" : post ? "승인하고 예약" : "예약하기"}
@@ -270,6 +287,24 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
     </>
   );
 }
+const replyDays = 3;
+/** 본문에 주소가 없는 스레드 글에만 권한다. 주소는 AI가 아니라 등록된 값에서 가져온다. */
+function FirstReply({ p }: { p: Post }) {
+  const { brand, now } = useSpace();
+  if (p.channel !== "스레드" || !brand.link_url || p.event || p.source === "직접 작성" || p.status === "제외" || links(p.text).length) return null;
+  if (p.published && now - Date.parse(p.published) > replyDays * 86400000) return null;
+  const text = brand.name + "\n" + brand.link_url;
+  return (
+    <div className="space-y-2 border-l-2 border-line-strong pl-3 text-sm">
+      <p className="font-semibold text-ink">첫 답글</p>
+      <p className="whitespace-pre-wrap break-all">{text}</p>
+      <div className={row}>
+        <Copy text={text}>첫 답글 복사</Copy>
+        <span className={muted}>자동으로 올라가지 않습니다. 글을 올린 뒤 답글로 붙여 넣어 주세요.</span>
+      </div>
+    </div>
+  );
+}
 function Preview({ p, stable = false }: { p: Post; stable?: boolean }) {
   return (
     <>
@@ -279,7 +314,9 @@ function Preview({ p, stable = false }: { p: Post; stable?: boolean }) {
           {kindLabel(p.kind)} · {p.date} {p.time}
         </span>
       </div>
-      <p tabIndex={stable ? 0 : undefined} className={`whitespace-pre-wrap text-base leading-relaxed text-ink ${stable ? "h-[8lh] overflow-y-auto" : ""}`}>{p.text}</p>
+      {!isChain(p) && <p tabIndex={stable ? 0 : undefined} className={`whitespace-pre-wrap text-base leading-relaxed text-ink ${stable && !p.parts ? "h-[8lh] overflow-y-auto" : ""}`}>{p.text}</p>}
+      {p.parts && <PartsView channel={p.channel} parts={p.parts} link={p.link} />}
+      <FirstReply p={p} />
       {p.channel === "스레드" && p.thread && (
         <p className={muted}>
           {[
@@ -298,12 +335,36 @@ function Preview({ p, stable = false }: { p: Post; stable?: boolean }) {
     </>
   );
 }
+function LaunchInfo({ p }: { p: Post }) {
+  const { now } = useSpace();
+  const { date, step, review } = p.launch!;
+  return (
+    <div className="space-y-2 rounded-lg border border-line p-3 text-sm">
+      <p>{step} · 출시일 {date}</p>
+      {review && (
+        <>
+          <p>출시일이 {review}에서 {date}로 바뀌어 게시일도 옮겼습니다.
+            {p.text.includes(dateLabel(review)) && " 본문에 이전 출시일(" + dateLabel(review) + ")이 남아 있습니다."}
+          </p>
+          <Action op="출시 글 확인" data={{ id: p.id }}>본문 확인 완료</Action>
+        </>
+      )}
+      <details>
+        <summary className="cursor-pointer text-muted">출시일 변경</summary>
+        <Form key={date} op="출시일 변경" data={{ id: p.id }} button="출시일 바꾸기">
+          <p className={muted}>함께 만든 글의 게시일을 같은 간격으로 옮깁니다. 예약한 글은 초안으로 돌아갑니다.</p>
+          <input type="date" name="date" aria-label="새 출시일" className={field} required min={dateOf(now)} defaultValue={date} />
+        </Form>
+      </details>
+    </div>
+  );
+}
 function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
   const [mode, set] = useState("");
   const [tone, setTone] = useState(p.tone ?? "");
   const close = () => set("");
   const data = { id: p.id };
-  const { s, now, accounts, previews, feedback, brand } = useSpace();
+  const { s, now, accounts, previews, feedback, brand, ai } = useSpace();
   const preview = previews.find((v) => v.post === p.id);
   const conflict = s.posts.some((q) => ongoing(q) && sameSlot(q, p));
   const check = promotionIssue(p, now) || issues(p, s.banned)[0]?.message || (instant(p) <= now ? "게시 시간을 다시 선택해 주세요." : "");
@@ -362,10 +423,11 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
                 공유본 {f.sentence + 1}번째 문장 · {f.body}
               </p>
             ))}
+          {p.launch && <LaunchInfo p={p} />}
           <div className="h-[2lh] overflow-y-auto">{p.tone && <p>요청한 느낌 · {p.tone}</p>}</div>
           {check && <p className="text-warn">{check}</p>}
           {p.event && p.image && <p className={muted}>이미지에 적힌 일정은 자동으로 바뀌지 않습니다. 게시 전에 확인해 주세요.</p>}
-          {!accounts.some((a) => a.provider === providerOf(p.channel) && !a.problem) && (
+          {isChain(p) ? <p className={muted}>{chainNotice}</p> : !accounts.some((a) => a.provider === providerOf(p.channel) && !a.problem) && (
             <p className={muted}>계정을 연결한 뒤 다시 승인하면 게시됩니다.</p>
           )}
           {conflict && <p className="text-warn">같은 시간에 이미 예약된 콘텐츠가 있습니다.</p>}
@@ -389,6 +451,23 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
                 </button>
               </div>
             </Form>
+          ) : mode === "goal" ? (
+            <div className="space-y-3">
+              <p className={muted}>
+                {ai ? "이 초안은 그대로 두고, 첫 문장과 행동 유도 문구를 바꾼 새 초안을 만듭니다."
+                  : "프로젝트 설정에서 AI를 연결하면 사용할 수 있습니다."}
+              </p>
+              <div className={row}>
+                {goals.map((goal) => (
+                  <Action key={goal} op="목적별 다시 쓰기" data={{ ...data, reason: goal }} disabled={!ai} done={close}>
+                    {goal}
+                  </Action>
+                ))}
+                <button type="button" onClick={close}>
+                  취소
+                </button>
+              </div>
+            </div>
           ) : mode === "exclude" ? (
             <Form op="제외" data={data} button="제외하기">
               <input className={field} name="reason" placeholder="제외 사유" required maxLength={500} />
@@ -401,9 +480,14 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
               <span className={p.history.length ? "" : "invisible"} aria-hidden={!p.history.length}>
                 <Action op="되돌리기" data={data} disabled={!p.history.length} />
               </span>
-              <button className={quietButton} onClick={() => set("remake")}>
+              {!p.parts && <button className={quietButton} onClick={() => set("remake")}>
                 다시 만들기
-              </button>
+              </button>}
+              {!p.parts && !p.event && !p.eventReview && !p.launch?.review && (
+                <button className={quietButton} onClick={() => set("goal")}>
+                  목적별 다시 쓰기
+                </button>
+              )}
               <button className={quietButton} onClick={() => set("exclude")}>
                 제외
               </button>
@@ -411,7 +495,7 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
                 직접 수정
               </button>
               <Action
-                op="예약"
+                op={isChain(p) ? "직접 하기" : "예약"}
                 disabled={!!check}
                 data={{
                   ...data,
@@ -420,7 +504,7 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
                 }}
                 primary
               >
-                {conflict ? "그대로 예약하기" : "승인하고 예약"}
+                {isChain(p) ? "직접 게시" : conflict ? "그대로 예약하기" : "승인하고 예약"}
               </Action>
             </div>
           )}
@@ -440,8 +524,9 @@ export function Drafts({ excluded = false }: { excluded?: boolean }) {
     .sort((a, b) => instant(a) - instant(b));
   const rows = visible.filter((p) => p.status === status);
   const displayed = visible.filter((p) => excluded || p.id !== excluding);
-  const week = rows.filter((p) => instant(p) > now && instant(p) < now + 7 * 86400000 && !promotionIssue(p, now) && !issues(p, s.banned).length);
+  const week = rows.filter((p) => instant(p) > now && instant(p) < now + 7 * 86400000 && !promotionIssue(p, now) && !issues(p, s.banned).length && !isChain(p));
   const total = planOf(s.cadence).total;
+  const asks = !!total && !event;
   const H = view === "home" ? "h2" : "h1";
   return (
     <>
@@ -449,12 +534,21 @@ export function Drafts({ excluded = false }: { excluded?: boolean }) {
         <H className={title}>
           {excluded ? "제외한 콘텐츠" : "초안 검토"} {rows.length}개
         </H>
-        {!excluded && (
+        {!excluded && !asks && (
           <Action primary op="일주일 초안" disabled={!total || !!expired || (!!event && !event.date)}>
             일주일 치 만들기
           </Action>
         )}
       </div>
+      {!excluded && asks && (
+        <Form op="일주일 초안" button="일주일 치 만들기" reset>
+          <label className="block space-y-1">
+            <span className="text-ink">이번 주에 처음 생긴 일이나 바꾼 것이 있나요? (선택)</span>
+            <textarea className={field} name="text" rows={2} maxLength={500} placeholder="예: 모르는 분이 처음으로 문의를 남겼어요" />
+          </label>
+          <p className={muted}>적은 일로 먼저 쓰고 소재함에도 저장합니다. 숫자는 직접 확인한 것만 적어 주세요.</p>
+        </Form>
+      )}
       {!excluded && (
         <>
           <p className={muted}>
@@ -475,7 +569,7 @@ export function Drafts({ excluded = false }: { excluded?: boolean }) {
                 : <p className={muted}>일정 변경은 프로젝트 소유자에게 요청해 주세요.</p>}
             </div>
           ) : !ai && <p className={muted}>AI 연결 전에는 짧은 소개를 한 글로 묶습니다. 여러 글이 필요하면 소재를 추가해 주세요.</p>}
-          {!event && !s.notes.length && (
+          {!event && !asks && !s.notes.length && (
             <p className="rounded-lg border border-line px-3 py-3">
               겪은 일이나 사용자 반응을{" "}
               <Link href="?view=materials" className="text-focus underline">
@@ -486,7 +580,7 @@ export function Drafts({ excluded = false }: { excluded?: boolean }) {
           )}
           {rows.length > 1 && (
             <div className={row}>
-              <Action op="모두 다시 만들기">남은 초안 다시 만들기</Action>
+              {rows.some((p) => !p.parts) && <Action op="모두 다시 만들기">남은 초안 다시 만들기</Action>}
               {week.length > 1 && (
                 <Form op="묶음 승인" button={"앞으로 7일 치 초안 " + week.length + "개 승인"}>
                   {week.map((p) => (

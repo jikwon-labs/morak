@@ -6,13 +6,14 @@ import { save } from "@/lib/db";
 import { ensure, InputError } from "@/lib/input";
 import { withProject } from "@/lib/project-action";
 import { seal } from "@/lib/providers";
-import { aiProviders } from "@/lib/ai-providers";
-import { codexReady, encryptionReady } from "@/lib/quota";
+import { aiProviders, CLAUDE_CODE, idleDays, isClaudeSubscription } from "@/lib/ai-providers";
+import { claudeCodeReady, codexReady, encryptionReady } from "@/lib/quota";
 
 const change = z.discriminatedUnion("op", [
   z.object({ op: z.literal("delete") }),
+  z.object({ op: z.literal("idle"), days: z.literal(idleDays), team: z.boolean().optional() }),
   z.object({ op: z.literal("budget"), dollars: z.string().optional(), runs: z.string().optional() }),
-  z.object({ op: z.enum(["create", "replace"]), dollars: z.string().optional(), runs: z.string().optional(), provider: z.enum(aiProviders).default("claude"), key: z.string().trim() }),
+  z.object({ op: z.enum(["create", "replace"]), dollars: z.string().optional(), runs: z.string().optional(), provider: z.enum([...aiProviders, CLAUDE_CODE]).default("claude"), key: z.string().trim().default("") }),
 ]);
 
 export async function updateAI(id: string, version: number, input: z.input<typeof change>) {
@@ -23,8 +24,12 @@ export async function updateAI(id: string, version: number, input: z.input<typeo
       ensure((data.op === "create") === !existing, "키 등록 상태가 바뀌었습니다. 새로고침해 주세요.");
       if (data.op === "delete") {
         await sql`delete from private.ai_key where brand=${id}`;
+      } else if (data.op === "idle") {
+        s.aiIdleDays = data.days;
+        if (data.team !== undefined) s.aiIdleTeam = data.team;
       } else {
-        const provider = data.op === "budget" ? existing.provider : data.provider;
+        const local = data.op !== "budget" && data.provider === CLAUDE_CODE;
+        const provider = data.op === "budget" ? existing.provider : local ? "claude" : data.provider;
         const isCodex = provider === "codex";
         const { dollars = "", runs = "" } = data;
         if (isCodex) ensure(/^\d{1,6}$/.test(runs) && Number(runs) <= 100000,
@@ -37,13 +42,17 @@ export async function updateAI(id: string, version: number, input: z.input<typeo
           await sql`update private.ai_key set monthly_limit=${limit}, monthly_runs=${monthlyRuns} where brand=${id}`;
         } else {
           ensure(encryptionReady(), "서버에 TOKEN_KEY 설정이 필요합니다.");
-          if (provider === "claude") ensure(/^sk-ant-[!-~]{16,500}$/.test(data.key), "Claude API 키 형식을 확인해 주세요.");
+          if (local) ensure(claudeCodeReady(), "Claude Code는 소유자의 컴퓨터에서 띄운 모락에서만 쓸 수 있습니다. API 키를 넣어 주세요.");
+          else if (provider === "claude") {
+            ensure(!isClaudeSubscription(data.key), "구독 토큰은 저장하지 않습니다. 내 컴퓨터에서는 연결 방식에서 Claude Code를 고르고, 그 밖에는 API 키를 넣어 주세요.");
+            ensure(/^sk-ant-[!-~]{16,500}$/.test(data.key), "Claude API 키 형식을 확인해 주세요.");
+          }
           if (provider === "openai") ensure(/^sk-(?!ant-)[a-zA-Z0-9_-]{16,500}$/.test(data.key), "OpenAI API 키 형식을 확인해 주세요.");
           if (isCodex) {
             ensure(codexReady(), "서버에 Codex 실행 환경을 먼저 설정해 주세요.");
             ensure(/^(?!sk-ant-|sk-proj-)[!-~]{20,4096}$/.test(data.key), "Codex 액세스 토큰을 확인해 주세요.");
           }
-          const secret = seal({ access: data.key }, provider + ":" + id);
+          const secret = seal({ access: local ? CLAUDE_CODE : data.key }, provider + ":" + id);
           await sql`insert into private.ai_key(brand,secret,provider,monthly_limit,monthly_runs)
             values(${id},${secret},${provider},${limit},${monthlyRuns})
             on conflict (brand) do update set secret=excluded.secret, monthly_limit=excluded.monthly_limit,

@@ -1,6 +1,6 @@
 "use client";
-import { useState, useTransition } from "react";
-import { aiLabels, aiProviders, type AiProvider } from "@/lib/ai-providers";
+import { useOptimistic, useState, useTransition } from "react";
+import { aiLabels, aiProviders, CLAUDE_CODE, DEFAULT_IDLE_DAYS, idleDays } from "@/lib/ai-providers";
 import { primaryButton, quietButton } from "@/app/styles";
 import { field, muted, panel, row, sub, useSpace } from "./shared";
 import { updateAI } from "./ai-actions";
@@ -9,12 +9,17 @@ const usd = (amount: number) => "$" + (amount / 1_000_000).toLocaleString("ko-KR
   minimumFractionDigits: 2, maximumFractionDigits: 6,
 });
 
+const labels = { ...aiLabels, [CLAUDE_CODE]: "이 컴퓨터의 Claude Code" };
+type Choice = keyof typeof labels;
+
 export function AiSettings() {
-  const { brand, version, ai, aiProvider, aiManagement, name, pending } = useSpace();
-  const [choice, setChoice] = useState<AiProvider | null>(null);
+  const { brand, s, version, ai, aiProvider, aiManagement, name, pending } = useSpace();
+  const [choice, setChoice] = useState<Choice | null>(null);
   const [busy, start] = useTransition();
   const [replace, setReplace] = useState(false);
   const [message, setMessage] = useState("");
+  const [period, setPeriod] = useOptimistic(idleDays.find((d) => d === s.aiIdleDays) ?? DEFAULT_IDLE_DAYS);
+  const [includeTeam, setIncludeTeam] = useOptimistic(s.aiIdleTeam ?? false);
   if (!aiManagement) return (
     <section className={panel}>
       <h2 className={sub}>AI 연결</h2>
@@ -22,9 +27,11 @@ export function AiSettings() {
       <p className={muted}>프로젝트 소유자가 연결과 한도를 관리합니다.</p>
     </section>
   );
-  const { limit, runs, ready, codexReady, usage } = aiManagement;
+  const { limit, runs, ready, codexReady, claudeCodeReady, claudeCode, oldToken, usage } = aiManagement;
+  const current: Choice | null = claudeCode ? CLAUDE_CODE : aiProvider;
   const editing = !aiProvider || replace;
-  const provider = editing ? choice ?? aiProvider ?? "claude" : aiProvider;
+  const provider = editing ? choice ?? (oldToken && claudeCodeReady ? CLAUDE_CODE : current) ?? "claude" : aiProvider;
+  const local = provider === CLAUDE_CODE;
   const codex = provider === "codex";
   const blocked = codex && !codexReady;
   const count = usage.reduce((sum, u) => sum + (u.provider === "codex" ? u.requests : 0), 0);
@@ -34,13 +41,17 @@ export function AiSettings() {
   function submit(input: Parameters<typeof updateAI>[2]) {
     setMessage("");
     start(async () => {
+      if (input.op === "idle") {
+        setPeriod(input.days);
+        if (input.team !== undefined) setIncludeTeam(input.team);
+      }
       try {
         const result = await updateAI(brand.id, version, input);
         if (result.error) return setMessage(result.error);
         setChoice(null);
         setReplace(false);
         setMessage(input.op === "delete" ? "연결을 삭제했습니다." : input.op === "budget" ?
-          "월 한도를 저장했습니다." : "인증 정보를 저장했습니다. 첫 AI 요청에서 유효한지 확인합니다.");
+          "월 한도를 저장했습니다." : input.op === "idle" ? "자동 멈춤 설정을 저장했습니다." : local ? "연결을 저장했습니다. 첫 AI 요청에서 로그인 상태를 확인합니다." : "인증 정보를 저장했습니다. 첫 AI 요청에서 유효한지 확인합니다.");
       } catch {
         setMessage("저장 결과를 확인하지 못했습니다. 새로고침해 주세요.");
       }
@@ -48,34 +59,36 @@ export function AiSettings() {
   }
   return (
     <section id="ai-settings" className={panel + " scroll-mt-20 wrap-anywhere"}>
-      <h2 className={sub}>AI 연결 · {aiProvider ? aiLabels[aiProvider] + " 등록됨" : "등록 전"}</h2>
+      <h2 className={sub}>AI 연결 · {current ? labels[current] + (claudeCode ? " 사용 중" : " 등록됨") : "등록 전"}</h2>
       <p className={muted}>팀원과 자동 초안이 같은 AI를 사용합니다. 연결 전에는 기본 문안을 만듭니다.</p>
       {!ready && <p className="text-warn">서버에 암호화 키(TOKEN_KEY)를 설정해 주세요.</p>}
       {(ready || aiProvider) && (
         <form key={String(aiProvider) + limit + ":" + runs} className="space-y-3" autoComplete="off" action={(form) => {
           const budget = codex ? { runs: String(form.get("budget")) } : { dollars: String(form.get("budget")) };
           if (!editing) submit({ op: "budget", ...budget });
-          else submit({ op: aiProvider ? "replace" : "create", provider, ...budget, key: String(form.get("secret")) });
+          else submit({ op: aiProvider ? "replace" : "create", provider, ...budget, key: String(form.get("secret") ?? "") });
         }}>
           {editing && (
             <label className="block">
               연결 방식
               <select name="provider" className={field} value={provider}
-                onChange={(e) => { setChoice(e.target.value as AiProvider); setMessage(""); }}>
-                {aiProviders.map((p) => <option key={p} value={p}>{aiLabels[p]}</option>)}
+                onChange={(e) => { setChoice(e.target.value as Choice); setMessage(""); }}>
+                {[...aiProviders, ...(claudeCodeReady ? [CLAUDE_CODE] as const : [])].map((p) => <option key={p} value={p}>{labels[p]}</option>)}
               </select>
             </label>
           )}
           {codex && <p className={muted}>ChatGPT Business·Enterprise에서 발급한 Codex 전용 액세스 토큰만 사용하세요. 브라우저 로그인 정보는 입력하지 마세요.</p>}
+          {editing && local && <p className={muted}>터미널에서 로그인한 Claude Code를 그대로 씁니다. 키나 토큰을 넣지 않아도 됩니다. 소유자가 쓸 때만 작동하고, 아래 예산은 청구액이 아니라 API 요금으로 환산한 사용 한도입니다.</p>}
+          {oldToken && !editing && <p className="text-warn">저장된 Claude 구독 토큰은 더 이상 쓰지 않습니다. ‘연결 교체’를 눌러 Claude Code로 바꾸면 저장된 토큰도 지워집니다.</p>}
           {blocked && <p className="text-warn">서버에 전용 Codex 실행 환경(MORAK_CODEX_IMAGE)을 설정해야 합니다.</p>}
-          {editing && !blocked && (
+          {editing && !blocked && !local && (
             <label className="block" key={provider}>
-              {replace ? "새 " : ""}{aiLabels[provider]}
+              {replace ? "새 " : ""}{labels[provider]}
               <input className={field} name="secret" type="password" autoComplete="new-password" required maxLength={codex ? 4096 : 507} />
               <span className={muted}>암호화해 저장하며 소유자도 다시 볼 수 없습니다.</span>
             </label>
           )}
-          {replace && aiProvider !== provider && <p className="text-warn">저장하면 기존 연결을 교체하고 이후 요청부터 선택한 AI에 보냅니다. 이번 달 사용량은 유지됩니다.</p>}
+          {replace && current !== provider && <p className="text-warn">저장하면 기존 연결을 교체하고 이후 요청부터 선택한 AI에 보냅니다. 이번 달 사용량은 유지됩니다.</p>}
           <label className="block" key={String(codex)}>
             {codex ? "월 실행 한도(회)" : "월 예산(미국 달러)"}
             <input className={field + " max-w-52"} name="budget" type="number" required min="0"
@@ -96,6 +109,28 @@ export function AiSettings() {
               }}>연결 삭제</button>}
           </div>
         </form>
+      )}
+      {aiProvider && (
+        <div className="space-y-2 border-t border-line pt-3">
+          <label className="block" htmlFor="idle-period">접속이 없을 때 자동 AI 멈춤</label>
+          <select id="idle-period" className={field + " max-w-52"} disabled={disabled} value={period}
+            onChange={(e) => submit({ op: "idle", days: Number(e.target.value) as (typeof idleDays)[number] })}>
+            {idleDays.map((days) => <option key={days} value={days}>{days ? days + "일 동안 없으면" : "멈추지 않음"}</option>)}
+          </select>
+          {period !== 0 && (
+            <>
+              <label className={row}>
+                <input type="checkbox" disabled={disabled} checked={includeTeam}
+                  onChange={(e) => submit({ op: "idle", days: period, team: e.target.checked })} />
+                팀원 접속도 포함
+              </label>
+              <p className={muted}>
+                {includeTeam ? "소유자와 팀원 모두" : "소유자가"} 이 기간에 프로젝트에 들어오지 않으면 자동 초안을 멈춥니다.
+                승인한 예약 글은 그대로 게시하고, 다시 접속하면 다음 예정일부터 초안을 만듭니다.
+              </p>
+            </>
+          )}
+        </div>
       )}
       <p role="status">{busy ? "저장 중입니다." : message}</p>
       {(aiProvider || usage.length > 0) && (

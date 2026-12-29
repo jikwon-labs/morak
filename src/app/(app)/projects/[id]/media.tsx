@@ -2,6 +2,8 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { ImagePlus, LayoutTemplate } from "lucide-react";
+import { PromoImage } from "./promo-image";
+import { changeImages } from "@/lib/promo";
 import { quietButton } from "@/app/styles";
 import { maxImages, maxVideoBytes } from "@/lib/post-check";
 import type { Content } from "@/lib/studio";
@@ -199,7 +201,7 @@ export function Media({
   );
 }
 
-function attachments(c: Content) {
+export function attachments(c: Content) {
   return c.images?.length ? c.images : c.image ? [{ image: c.image, alt: c.alt }] : [];
 }
 
@@ -231,11 +233,7 @@ export function PostMedia({ content, update, uploading, onBusy }: {
   const [active, setActive] = useState<AbortController>();
   useEffect(() => () => active?.abort(), [active]);
   function change(next: typeof images) {
-    update({
-      image: next[0]?.image ?? "", alt: next[0]?.alt ?? "",
-      images: next.length > 1 ? next : undefined,
-      ...(!next.length && { ai: false }),
-    });
+    update(changeImages(content, next));
   }
   function move(index: number, step: number) {
     const next = [...images];
@@ -298,7 +296,7 @@ export function PostMedia({ content, update, uploading, onBusy }: {
           <input
             className={field} maxLength={500} placeholder="대체 텍스트" value={alt}
             aria-label={displayed.length === 1 ? "대체 텍스트" : (i + 1) + "번째 이미지 대체 텍스트"}
-            onChange={(e) => change(images.map((item, j) => j === i ? { image, alt: e.target.value } : item))}
+            onChange={(e) => change(images.map((item, j) => j === i ? { ...item, alt: e.target.value } : item))}
           />
           <div className={row}>
             {displayed.length > 1 && (
@@ -316,6 +314,9 @@ export function PostMedia({ content, update, uploading, onBusy }: {
         <Media image="" text={content.text} onBusy={onBusy}
           batch={{ preview, remaining: maxImages - images.length, append: (urls) => change([...images, ...urls.map(image => ({ image, alt: "" }))]) }}
         />
+      )}
+      {images.length < maxImages && (
+        <PromoImage text={content.text} onBusy={onBusy} append={(item) => change([...images, item])} />
       )}
       {!displayed.length && !videoReady && <p className={muted}>동영상과 릴스를 올리려면 서버에 비공개 저장소 키를 설정해 주세요.</p>}
       {!displayed.length && videoReady && (

@@ -117,23 +117,24 @@ export function Form({
     </form>
   );
 }
-export function Copy({ path }: { path: string }) {
+/** path는 주소로 바꿔 복사하고, text는 그대로 복사한다. */
+export function Copy({ path = "", text, children = "링크 복사" }: { path?: string; text?: string; children?: string }) {
   return (
     <button
       type="button"
       className={quietButton}
       onClick={async (e) => {
         const el = e.currentTarget;
-        const url = new URL(path, location.origin).href;
+        const url = text ?? new URL(path, location.origin).href;
         try {
           await navigator.clipboard.writeText(url);
           el.textContent = "복사됨";
         } catch {
-          window.prompt("주소 복사", url);
+          window.prompt(text ? "내용 복사" : "주소 복사", url);
         }
       }}
     >
-      링크 복사
+      {children}
     </button>
   );
 }

@@ -1,5 +1,8 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
+import { save } from "@/lib/db";
+import { recordPage } from "@/lib/page-changes";
 import { z } from "zod";
 import { InputError, ensure } from "@/lib/input";
 import { withProject } from "@/lib/project-action";
@@ -47,7 +50,15 @@ export async function pageMaterials(id: string, version: number) {
     const url = await withProject(id, version, async ({ b }) => b.link_url);
     ensure(url, "프로젝트에 서비스 주소를 입력해 주세요.");
     const lines = await readMaterials(url);
-    return { lines, error: lines.length ? "" : "페이지에서 소재로 쓸 문장을 찾지 못했습니다." };
+    ensure(lines.length, "페이지에서 소재로 쓸 문장을 찾지 못했습니다.");
+    // 페이지를 읽는 동안 권한이나 프로젝트가 바뀌었을 수 있다.
+    await withProject(id, version, async ({ b, sql, s }) => {
+      ensure(b.link_url === url, "서비스 주소가 바뀌었습니다. 다시 확인해 주세요.");
+      recordPage(s, url, lines);
+      await save(sql, id, s);
+    });
+    revalidatePath("/projects/" + id);
+    return { lines, error: "" };
   } catch (error) {
     return { lines: [], error: message(error, "페이지를 읽지 못했습니다. 바로 열리는 공개 HTTPS 주소인지 확인해 주세요.") };
   }

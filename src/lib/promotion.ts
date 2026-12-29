@@ -1,5 +1,6 @@
 import { clearDelivery, dateOf, kst, type Brand, type Post, type Studio } from "./studio";
 import type { Slot } from "./slot";
+import { launchIssue } from "./launch";
 
 export type Promotion = { date: string; time: string };
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -45,6 +46,8 @@ export function matchesEvent(text: string, event: Promotion) {
 
 export function promotionIssue(p: Post, now: number, immediately = false) {
   if (p.eventReview) return "원문의 행사 일정이 바뀌었습니다. 새 일정에 맞춰 다시 만들거나 직접 수정해 주세요.";
+  const launch = launchIssue(immediately ? { ...p, date: dateOf(now) } : p);
+  if (launch) return launch;
   const event = p.event ?? promotion(p.source, p.date);
   if (event?.date && !matchesEvent(p.text, event)) return "본문의 날짜와 시간을 행사 원문에 맞춰 주세요. 일정이 바뀌었다면 원문부터 수정해 주세요.";
   if (!event) return "";

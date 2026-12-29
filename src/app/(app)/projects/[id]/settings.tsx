@@ -4,21 +4,24 @@ import Link from "next/link";
 import { CadenceFields } from "@/app/ui/cadence";
 import { useStableRows } from "@/app/ui/stable-rows";
 import { quietButton } from "@/app/styles";
-import { promotion } from "@/lib/promotion";
+import { noteAnchor, promotion } from "@/lib/promotion";
 import { MOODS } from "@/lib/project-input";
-import { cadenceSource, projectSource, channels, stamp, topics, kindLabel, postStatusLabel, type Note } from "@/lib/studio";
+import { cadenceSource, projectSource, channels, stamp, topics, addDays, dateOf, kindLabel, postStatusLabel, type Note } from "@/lib/studio";
 import { RevenuePanel, LinkRevenue } from "./revenue-panel";
 import { Picture, Media } from "./media";
 import { useSpace, Action, Copy, Form, panel, title, row, field, muted, sub } from "./shared";
 import { AiSettings } from "./ai-settings";
+import { SeriesPlanner } from "./series";
+import { Milestones } from "./milestones";
 import { PageMaterials } from "./page-materials";
+import { Repurpose } from "./parts";
 
 function NoteEditor({ memory, item, done }: { memory: boolean; item?: Note; done?: () => void }) {
   const [image, set] = useState(item?.image ?? "");
   const [uploading, setUploading] = useState(false);
   const groups = memory
     ? ["말투", "주제", "표현", "자주 묻는 질문"]
-    : ["새 기능 출시", "개발 비하인드", "사용자 피드백", "목표 달성", "행사 안내", "참고 자료"];
+    : ["있었던 일", "새 기능 출시", "개발 비하인드", "사용자 피드백", "목표 달성", "행사 안내", "참고 자료"];
   return (
     <Form
       op={memory ? "메모리 저장" : "소재 저장"}
@@ -45,9 +48,12 @@ function NoteEditor({ memory, item, done }: { memory: boolean; item?: Note; done
         placeholder={
           memory ? "다음 글에서도 지킬 내용을 적어 주세요." : "겪은 일이나 사용자 반응을 적어 주세요. 개인정보는 빼 주세요."
         }
-        maxLength={2000}
+        maxLength={memory ? 2000 : 10000}
         required
       />
+      {!memory && (
+        <input type="url" name="link" aria-label="원문 링크" defaultValue={item?.link} placeholder="원문 링크 (선택)" className={field} />
+      )}
       {!memory && item && promotion(item.text, item.at) && <p className={muted}>일정을 바꾸면 이 소재로 예약한 글은 초안으로 돌아갑니다. 본문과 이미지를 다시 확인해 주세요.</p>}
       {memory ? (
         <input name="reason" defaultValue={item?.reason} placeholder="이유 또는 근거 (선택)" className={field} />
@@ -57,9 +63,25 @@ function NoteEditor({ memory, item, done }: { memory: boolean; item?: Note; done
     </Form>
   );
 }
+function LaunchForm({ id, channel, close }: { id: string; channel: string; close: () => void }) {
+  const { now } = useSpace();
+  return (
+    <Form op="출시 묶음 만들기" data={{ id, channel }} button="출시 글 만들기" done={close}
+      secondary={<button type="button" onClick={close}>취소</button>}>
+      <p className={muted}>
+        출시 3일 전 티저, 당일 소개, 3일 뒤 활용 팁을 {channel} 초안으로 만듭니다. 내일 출시하면 티저는 빠집니다.
+      </p>
+      <label className="block">
+        출시일
+        <input type="date" name="date" className={field} required min={addDays(dateOf(now), 1)} />
+      </label>
+    </Form>
+  );
+}
 export function Notes({ memory = false }: { memory?: boolean }) {
   const { s, name, brand } = useSpace();
   const [edit, set] = useState("");
+  const [launching, launch] = useState("");
   const [channel, pick] = useState("스레드");
   const list = memory ? s.memory : s.notes;
   const ordered = useStableRows(list, String(memory));
@@ -74,7 +96,9 @@ export function Notes({ memory = false }: { memory?: boolean }) {
       <section className={panel}>
         <NoteEditor memory={memory} />
       </section>
+      {!memory && <SeriesPlanner />}
       {!memory && <PageMaterials key={brand.link_url} />}
+      {!memory && <Milestones />}
       {memory &&
         s.suggestions?.map((n) => (
           <section className={panel} key={n.id}>
@@ -133,7 +157,8 @@ export function Notes({ memory = false }: { memory?: boolean }) {
               <h2 className={sub}>{kindLabel(n.kind)}</h2>
               <p className="whitespace-pre-line">{n.text}</p>
               {n.image && <Picture src={n.image} />}
-              {n.reason && <p>근거 · {n.reason}</p>}
+              {n.reason && <p className="break-words">근거 · {n.reason}</p>}
+              {n.link && <p className="break-all">원문 · <a className="underline" href={n.link} target="_blank" rel="noreferrer">{n.link}</a></p>}
               <p className={muted}>
                 {name(n.author)} · {stamp(n.at)}
                 {n.editor && " · 수정 " + name(n.editor) + " " + stamp(n.updated!)}
@@ -150,7 +175,14 @@ export function Notes({ memory = false }: { memory?: boolean }) {
                     초안 만들기
                   </Action>
                 )}
+                {!memory && !promotion(n.text, noteAnchor(n)) && (
+                  <button className={quietButton} aria-expanded={launching === n.id} onClick={() => launch(launching === n.id ? "" : n.id)}>
+                    출시 글 묶음
+                  </button>
+                )}
               </div>
+              {!memory && !promotion(n.text, noteAnchor(n)) && <Repurpose id={n.id} />}
+              {launching === n.id && <LaunchForm id={n.id} channel={channel} close={() => launch("")} />}
             </>
           )}
         </article>
@@ -254,6 +286,11 @@ export function Config() {
                 ))}
               </select>
             </label>
+            <label className={row}>
+              <input type="checkbox" name="casual" defaultChecked={s.casual} />
+              스레드 글만 반말로 쓰기
+            </label>
+            <p className={muted}>인스타그램 글은 위에서 고른 말투를 그대로 씁니다. AI를 연결했을 때 새로 쓰는 글부터 적용합니다.</p>
             <label className="block">
               금지 표현
               <input className={field} name="banned" placeholder="쉼표로 구분" defaultValue={s.banned} />

@@ -12,6 +12,9 @@ import {
   providers,
   providerOf,
   issues,
+  isChain,
+  chainNotice,
+  joinParts,
   instant,
   notify,
   kst,
@@ -24,14 +27,19 @@ import { ensure, InputError, note, report } from "@/lib/planner";
 import { generationActions, runGeneration } from "@/lib/generation";
 import { WEEKDAYS } from "@/lib/cadence";
 import { changeEventSource, matchesEvent, promotionIssue } from "@/lib/promotion";
+import { saveSeries } from "@/lib/series";
 import { sameSlot } from "@/lib/slot";
+import { changeLaunchDate } from "@/lib/launch";
+import { maxParts, quotesSource } from "@/lib/repurpose";
+import { addMilestone, checkMilestones, milestoneText } from "@/lib/milestones";
 import { parseProject } from "@/lib/project-input";
 
 const image = z.union([z.literal(""), z.string().regex(/^\/media\/[a-f0-9-]{36}$/)]);
 const content = z.object({
+  parts: z.array(z.object({ text: z.string().max(2200), quote: z.string().max(10000) })).min(1).max(maxParts).optional(),
   text: z.string().max(6000),
   image,
-  images: z.array(z.object({ image: z.string().regex(/^\/media\/[a-f0-9-]{36}$/), alt: z.string().max(500) })).max(20).optional(),
+  images: z.array(z.object({ image: z.string().regex(/^\/media\/[a-f0-9-]{36}$/), alt: z.string().max(500), generated: z.boolean().optional(), marked: z.boolean().optional() })).max(20).optional(),
   video: z.uuid().optional(),
   channel: z.enum(channels),
   date: z.iso.date(),
@@ -69,6 +77,7 @@ async function verifyImage(sql: Tx, id: string, url: string) {
 async function verifyMedia(sql: Tx, id: string, c: Content) {
   await verifyImage(sql, id, c.image);
   if (c.images?.length) {
+    ensure(c.ai || !c.images.some((item) => item.generated), "AI 이미지 표시를 확인해 주세요.");
     ensure(c.image === c.images[0].image && c.alt === c.images[0].alt);
     for (const item of c.images.slice(1)) await verifyImage(sql, id, item.image);
   }
@@ -98,7 +107,7 @@ export async function change(id: string, version: number, op: string, form: Form
         .max(max)
         .parse(form.get(name) ?? "");
     const key = get("id", 60);
-    const text = get("text", 5000);
+    const text = get("text", op === "소재 저장" ? 10000 : 5000);
     const kind = get("kind", 60);
     const reason = get("reason", 500);
     z.uuid().parse(id);
@@ -111,6 +120,7 @@ export async function change(id: string, version: number, op: string, form: Form
         key,
         text,
         reason,
+        date: get("date", 10),
         channel: z.enum(channels).parse(get("channel") || "스레드"),
       });
       revalidatePath("/", "layout");
@@ -164,6 +174,7 @@ export async function change(id: string, version: number, op: string, form: Form
         const account = destinations.find((a) => a.provider === providerOf(p.channel) && !a.problem);
         const warning = promotionIssue(p, Date.now(), now);
         ensure(!warning, warning);
+        ensure(op === "직접 하기" || !isChain(p), chainNotice);
         ensure(!issues(p, s.banned).length, issues(p, s.banned)[0]?.message);
         ensure(now || instant(p) > Date.now(), "지금보다 늦은 시간을 선택해 주세요.");
         ensure(
@@ -181,10 +192,14 @@ export async function change(id: string, version: number, op: string, form: Form
         if (!account && p.status === "예약") message = "일정을 저장했습니다. 계정 연결 후 캘린더에서 다시 승인해 주세요.";
       }
       if (editing) {
-        const c = content.parse(JSON.parse(get("content", 36000)));
+        const c = content.parse(JSON.parse(get("content", 60000)));
         if (c.channel === "인스타그램") delete c.thread;
         if (c.thread?.story) ensure(process.env.THREADS_EXTRAS === "1", "스토리 공유에 필요한 추가 기능 설정을 확인해 주세요.");
         await verifyMedia(sql, id, c);
+        // 나눈 글은 만든 채널에서만 고친다. 인용은 저장해 둔 원문에 있는 대목만 남긴다.
+        ensure(!!c.parts === !!post?.parts && (!post?.parts || c.channel === post.channel), "나눈 글의 채널은 바꿀 수 없습니다.");
+        if (c.parts) ensure(c.parts.every((p) => !p.quote || quotesSource(post!.source, p.quote)), "원문에 없는 인용입니다. 다시 확인해 주세요.");
+        if (isChain(c)) c.text = joinParts(c.parts!);
         ensure(c.text.trim(), "내용을 입력해 주세요.");
         if (!key && version !== current && !s.posts.some((q) => q.status === "예약" && sameSlot(q, c)))
           throw new InputError("팀에서 변경한 내용이 있습니다. 게시할 계정을 다시 확인해 주세요.");
@@ -218,7 +233,8 @@ export async function change(id: string, version: number, op: string, form: Form
             );
         }
         if (p.eventReview && c.text !== p.text && (!p.event || matchesEvent(c.text, p.event))) p.eventReview = false;
-        Object.assign(p, c, { images: c.images, video: c.video, thread: c.thread });
+        if (p.launch?.review && c.text !== p.text) p.launch = { ...p.launch, review: undefined };
+        Object.assign(p, c, { images: c.images, video: c.video, thread: c.thread, parts: c.parts });
         clearDelivery(p);
         if (op === "초안 저장") {
           p.status = "초안";
@@ -349,6 +365,23 @@ export async function change(id: string, version: number, op: string, form: Form
             p.tone = "";
             break;
           }
+          case "출시일 변경": {
+            ensure(post?.launch, "출시 글을 찾을 수 없습니다.");
+            const date = z.iso.date().parse(get("date"));
+            ensure(date >= dateOf(), "지난 날짜는 출시일로 고를 수 없습니다.");
+            ensure(date !== post.launch.date, "지금 출시일과 같습니다.");
+            const { changed, published } = changeLaunchDate(s, post.launch.id, date);
+            message = "출시일을 바꾸고 관련 글 " + changed + "개의 게시일을 옮겼습니다. 본문을 확인한 뒤 다시 승인해 주세요." +
+              (published ? " 이미 게시했거나 게시 중인 글 " + published + "개는 바꾸지 않았습니다." : "");
+            if (changed) notify(s, "초안", message, "drafts");
+            break;
+          }
+          case "출시 글 확인": {
+            const p = draft();
+            ensure(p.launch?.review, "이미 확인한 글입니다.");
+            p.launch = { ...p.launch, review: undefined };
+            break;
+          }
           case "묶음 승인": {
             const ids = z.array(z.uuid()).min(1).parse(form.getAll("posts"));
             for (const pid of ids) {
@@ -386,6 +419,56 @@ export async function change(id: string, version: number, op: string, form: Form
             if (Date.now() - Date.parse(post.published) >= day * 3 && !post.snapshot) post.snapshot = post.latest;
             break;
           }
+          case "연재 저장":
+            saveSeries(s, key, form);
+            message = "연재 계획을 저장했습니다. 글의 게시 일정은 그대로입니다.";
+            break;
+          case "연재 삭제":
+            ensure(s.series && s.series.some((item) => item.id === key), "연재를 찾을 수 없습니다.");
+            s.series = s.series.filter((item) => item.id !== key);
+            message = "연재 계획을 삭제했습니다. 연결한 글과 일정은 그대로입니다.";
+            break;
+          case "목표 등록":
+          case "목표 확인":
+            owner();
+            if (op === "목표 등록") addMilestone(s, {
+              metric: get("metric"), target: get("target"), start: get("start"), end: get("end"),
+            });
+            await checkMilestones(sql, id, s);
+            break;
+          case "목표 소재 저장":
+          case "목표 닫기": {
+            owner();
+            const item = s.milestones?.find((m) => m.id === key);
+            ensure(item && (item.status === "확인 중" || item.status === "달성"), "이미 처리한 목표입니다.");
+            if (op === "목표 소재 저장") {
+              ensure(item.status === "달성" && item.checked && item.count && get("confirm") === "on",
+                "공개할 숫자를 확인해 주세요.");
+              s.notes.unshift(note(user, "목표 달성", milestoneText(item),
+                "추적 링크 · 브라우저 이벤트 집계 · " + kst(item.checked).replace("T", " ") + " 기준 (한국 시간)"));
+              item.status = "저장";
+            } else item.status = "닫힘";
+            s.notices = s.notices.filter((n) => n.id !== "milestone-" + item.id);
+            break;
+          }
+          case "페이지 자동 확인":
+          case "변경 제안 닫기":
+          case "페이지 문장 저장": {
+            const page = s.servicePage;
+            ensure(page && page.url === b.link_url, "서비스 페이지를 다시 읽어 주세요.");
+            if (op === "페이지 자동 확인") {
+              owner();
+              page.watching = get("enabled") === "1";
+            } else if (op === "변경 제안 닫기") {
+              page.changes = page.changes.filter((change) => change.kind !== kind);
+              if (!page.changes.length) s.notices = s.notices.filter((n) => n.id !== "service-page");
+            } else {
+              ensure(page.lines.includes(text), "페이지 내용이 바뀌었습니다. 다시 확인해 주세요.");
+              if (!s.notes.some((n) => n.text === text))
+                s.notes.unshift(note(user, "참고 자료", text, "서비스 페이지 · " + page.url));
+            }
+            break;
+          }
           case "소재 저장":
           case "메모리 저장":
           case "전략 채택": {
@@ -393,11 +476,12 @@ export async function change(id: string, version: number, op: string, form: Form
             const img = image.parse(get("image"));
             await verifyImage(sql, id, img);
             const list = op === "소재 저장" ? s.notes : op === "전략 채택" ? s.strategies : s.memory;
+            const link = get("link") ? z.httpUrl().parse(get("link")) : undefined;
             const existing = list.find((n) => n.id === key);
             if (existing && op === "소재 저장") updateEvent(existing.text, text, existing.id);
             if (existing)
-              Object.assign(existing, { kind, text, image: img, reason, editor: user, updated: new Date().toISOString() });
-            else list.unshift(note(user, kind, text, reason, img));
+              Object.assign(existing, { kind, text, image: img, reason: form.has("reason") ? reason : existing.reason, link: form.has("link") ? link : existing.link, editor: user, updated: new Date().toISOString() });
+            else list.unshift({ ...note(user, kind, text, reason, img), ...(link && { link }) });
             if (op === "메모리 저장" && key) s.suggestions = s.suggestions?.filter((n) => n.id !== key);
             break;
           }
@@ -424,11 +508,16 @@ export async function change(id: string, version: number, op: string, form: Form
             const input = parseProject(form);
             ensure(input.ok, "프로젝트 이름과 설명을 확인해 주세요.");
             const { name, features, mood, link } = input.data;
+            if (link !== b.link_url) {
+              delete s.servicePage;
+              s.notices = s.notices.filter((n) => n.id !== "service-page");
+            }
             if (features !== b.features) {
               updateEvent(b.features, features);
               s.featuresDate = dateOf();
             }
             s.banned = get("banned", 500);
+            s.casual = form.has("casual") || undefined;
             s.logo = image.parse(get("logo"));
             await verifyImage(sql, id, s.logo);
             s.brandColor = z

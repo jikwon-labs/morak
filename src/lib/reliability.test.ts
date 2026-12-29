@@ -4,7 +4,8 @@ import { db, save, studio } from "./db";
 import { runGeneration } from "./generation";
 import { runProject } from "./worker";
 import { seal, ApiError, metrics, publish, social, TemporaryTokenError, tokenFor } from "./providers";
-import { dateOf, day, emptyContent, initial, type Post, type Studio } from "./studio";
+import { WEEKDAYS } from "./cadence";
+import { dateOf, day, emptyContent, initial, weekday, type Post, type Studio } from "./studio";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./providers", async (load) => ({
@@ -190,6 +191,55 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("예약과 생성 작업", () 
     expect(generate).toHaveBeenCalledTimes(1);
     await db()`insert into private.activity(brand,person,action) select ${id},${user},'질문' from generate_series(1,29)`;
     await expect(runGeneration({ ...request, version: 2 })).rejects.toThrow("30회");
+  });
+
+  const reply = () => {
+    let count = 0;
+    return vi.fn(async (_url: string, init: RequestInit) => {
+      const { messages } = JSON.parse(String(init.body));
+      const content = messages[0].content;
+      const items = JSON.parse(typeof content === "string" ? content : content[0].text).items.length;
+      return Response.json({ stop_reason: "end_turn", usage: { input_tokens: 100, output_tokens: 10 },
+        content: [{ type: "text", text: JSON.stringify(Array.from({ length: items }, () => "만든 글 " + ++count)) }] });
+    });
+  };
+
+  test("소재가 모자란 주간 초안은 한 번만 만들고 다음 실행에서 AI를 다시 부르지 않는다", async () => {
+    state.setup = 0;
+    state.lastSync = new Date().toISOString();
+    state.cadence.draftDay = WEEKDAYS[weekday(dateOf())];
+    await write(id, state);
+    await enableAI();
+    const send = reply();
+    vi.stubGlobal("fetch", send);
+    await runProject(id);
+    const first = (await read(id)).s;
+    expect(first.posts.length).toBeGreaterThan(0);
+    expect(first.lastWeek).toBe(dateOf());
+    expect(first.notices.some((n) => n.text.includes("소재가 부족해"))).toBe(true);
+    // 한 시간이 지나 알림이 재시도를 막지 않는 상태를 만든다.
+    await write(id, { ...first, notices: [] });
+    await runProject(id);
+    expect((await read(id)).s.posts).toHaveLength(first.posts.length);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  test("있었던 일은 초안과 함께 저장하고, 실패한 뒤 다시 눌러도 소재가 하나만 생긴다", async () => {
+    state.setup = 0;
+    await write(id, state);
+    await enableAI();
+    const text = "모르는 분이 처음으로 문의를 남겼어요.";
+    const call = (version: number) => runGeneration({ id, user, op: "일주일 초안", text, channel: "스레드", key: "", reason: "", version });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 500 })));
+    await expect(call(1)).rejects.toThrow();
+    expect((await read(id)).s.notes).toHaveLength(0);
+    vi.stubGlobal("fetch", reply());
+    await call((await read(id)).version);
+    const { s, version } = await read(id);
+    expect(s.notes.map((n) => [n.kind, n.text])).toEqual([["있었던 일", text]]);
+    expect(s.posts.some((p) => p.noteId === s.notes[0].id)).toBe(true);
+    await call(version).catch(() => {});
+    expect((await read(id)).s.notes).toHaveLength(1);
   });
 
   test("생성 중에 받은 통계는 새 초안과 함께 남는다", async () => {

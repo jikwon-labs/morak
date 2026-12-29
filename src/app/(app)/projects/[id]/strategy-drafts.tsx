@@ -24,7 +24,7 @@ export function StrategyDrafts() {
           <button type="button" className={quietButton} disabled={generating} onClick={generate}>
             {generating ? "전략을 만들고 있습니다" : "AI 전략 초안 3개 만들기"}
           </button>
-          <p className={muted}>서비스 설명과 채널별 성과를 참고합니다. 하나를 고른 뒤 직접 수정해 설정하세요.</p>
+          <p className={muted}>서비스 설명과 채널별 성과를 참고한 가설입니다. 하나를 고른 뒤 직접 수정해 설정하세요.</p>
           {result?.error && <p role="alert">{result.error}</p>}
           {!!result?.plans.length && result.version !== version && (
             <p className={muted}>초안을 만든 뒤 프로젝트가 바뀌었습니다. 최신 성과와 내용을 비교해 주세요.</p>

@@ -8,6 +8,8 @@ import {
   kindLabel,
   instant,
   issues,
+  isChain,
+  chainNotice,
   notify,
   channels,
   day,
@@ -19,9 +21,12 @@ import {
 import { promotionIssue } from "./promotion";
 import { aiRequest, type AiRequest } from "./quota";
 import { InputError } from "./input";
+import { aiIdle, type Idle } from "./ai-idle";
 import { generate, note, observation, report } from "./planner";
 import { WEEKDAYS } from "./cadence";
 import { syncAds } from "./ads-worker";
+import { checkMilestones } from "./milestones";
+import { refreshPage } from "./page-materials";
 import { readFeed } from "./feeds";
 import {
   type Connection,
@@ -74,7 +79,7 @@ async function claim(id: string) {
     const [account] = await sql<
       Connection[]
     >`select * from private.connection where brand=${id} and provider=${providerOf(p.channel)} and remote=${p.account!} and problem is null`;
-    const error = promotionIssue(p, now) || issues(p, s.banned)[0]?.message;
+    const error = promotionIssue(p, now) || (isChain(p) ? chainNotice : issues(p, s.banned)[0]?.message);
     if (!account || error) {
       p.status = "실패";
       p.error = error ?? "계정 재연결 필요";
@@ -295,7 +300,7 @@ async function syncAccount(a: Connection, s: Studio, now: number, hourly: boolea
       ].slice(-90);
   }
 }
-async function plan(b: Brand, s: Studio, accounts: Connection[], now: number, ai?: AiRequest) {
+async function plan(b: Brand, s: Studio, accounts: Connection[], now: number, ai?: AiRequest, idle?: Idle) {
   const today = dateOf(now);
   const month = today.slice(0, 7);
   const dayIndex = weekday(today);
@@ -332,9 +337,17 @@ async function plan(b: Brand, s: Studio, accounts: Connection[], now: number, ai
   }
   const monthly = !!s.strategies.length && today.endsWith("-15") && s.lastMonth !== month;
   const weekly = WEEKDAYS[dayIndex] === s.cadence.draftDay && s.lastWeek !== today;
+  if (ai && idle && (weekly || monthly)) {
+    // 이번 차례는 건너뛴다. AI 없이 만든 기본 문안이 대신 게시되지 않게 초안도 만들지 않는다.
+    if (weekly) s.lastWeek = today;
+    if (monthly) s.lastMonth = month;
+    notify(s, "초안", idle.days + "일 동안 " + (s.aiIdleTeam ? "팀원 누구도" : "소유자가") + " 접속하지 않아 자동 초안을 멈췄습니다. 다음 접속 후 예정일부터 다시 만듭니다.",
+      "drafts", "ai-idle", idle.since);
+    return;
+  }
   if (weekly || monthly) {
     const from = addDays(today, 32 - Number(today.slice(-2))).slice(0, 7) + "-01";
-    let partial = "";
+    let partial = "", missing = "";
     const made = await generate(
       b,
       s,
@@ -342,6 +355,7 @@ async function plan(b: Brand, s: Studio, accounts: Connection[], now: number, ai
       {
         ...(monthly ? { from, days: new Date(Date.UTC(+from.slice(0, 4), +from.slice(5), 0)).getUTCDate() } : {}),
         onPartial: (reason) => { partial = reason; },
+        onMissing: (reason) => { missing = reason; },
       },
       ai,
     );
@@ -349,6 +363,8 @@ async function plan(b: Brand, s: Studio, accounts: Connection[], now: number, ai
       notify(s, "초안", made.length + "개를 초안으로 저장했습니다. " + partial, "drafts", "generation-" + today);
       return;
     }
+    // 소재가 모자라 비운 자리는 이번 차례에 다시 채우지 않는다. 다시 만들면 같은 소재로 남은 자리를 채우게 된다.
+    if (missing) notify(s, "초안", made.length + "개를 초안으로 저장했습니다. " + missing, "materials", "missing-" + today);
     if (monthly) s.lastMonth = month;
     else {
       s.lastWeek = today;
@@ -367,7 +383,8 @@ async function refresh(id: string) {
   const data = await db().begin(async (sql) => {
     const [b] = await sql<Brand[]>`select id,name,features,mood,link_url,(created_at at time zone 'Asia/Seoul')::date::text as "createdDate" from public.brand where id=${id}`;
     const accounts = await sql<Connection[]>`select * from private.connection where brand=${id}`;
-    return { b, accounts, ai: await aiRequest(sql, id, null, "자동 초안"), ...(await studio(sql, id)) };
+    const state = await studio(sql, id);
+    return { b, accounts, ai: await aiRequest(sql, id, null, "자동 초안"), idle: b && await aiIdle(sql, id, state.s), ...state };
   });
   const { b, s, accounts, version } = data;
   if (!b) return;
@@ -393,6 +410,9 @@ async function refresh(id: string) {
     }
   }
   if (hourly) {
+    if (s.milestones?.some((m) => m.status === "확인 중"))
+      await db().begin((sql) => checkMilestones(sql, id, s));
+    await refreshPage(s, b.link_url);
     for (const url of s.feeds) {
       try {
         const fresh = (await readFeed(url)).filter((t) => !s.imported.includes(url + "#" + t));
@@ -414,7 +434,7 @@ async function refresh(id: string) {
     notify(s, "계정", "하루 동안 불만이 3건 이상 들어왔습니다. 예약을 확인해 주세요.", "inbox", "complaints-" + dateOf(now));
   try {
     if (!s.setup && !s.notices.some((n) => n.id === "generation-" + dateOf(now) && Date.parse(n.at) > now - 3600000))
-      await plan(b, s, accounts, now, data.ai);
+      await plan(b, s, accounts, now, data.ai, data.idle);
   } catch (error) {
     notify(s, "초안", error instanceof InputError ? error.message : "초안을 만들지 못했습니다. 생성 설정을 확인하세요.", "drafts", "generation-" + dateOf(now));
   }

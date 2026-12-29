@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { initial } from "../../../../lib/studio";
 import { InputError } from "../../../../lib/input";
 import { pageMaterials, proofread, strategies } from "./quality-actions";
 
-const { access, charge, read, spell, draft, request } = vi.hoisted(() => ({
-  request: vi.fn(), access: vi.fn(), charge: vi.fn(), read: vi.fn(), spell: vi.fn(), draft: vi.fn(),
+const { save, access, charge, read, spell, draft, request } = vi.hoisted(() => ({
+  save: vi.fn(), request: vi.fn(), access: vi.fn(), charge: vi.fn(), read: vi.fn(), spell: vi.fn(), draft: vi.fn(),
 }));
 
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/db", () => ({ save }));
+vi.mock("@/lib/page-changes", async () => import("../../../../lib/page-changes"));
 vi.mock("@/lib/input", async () => import("../../../../lib/input"));
 vi.mock("@/lib/project-action", () => ({ withProject: access }));
 vi.mock("@/lib/quota", () => ({ chargeAI: charge, aiRequest: request }));
@@ -16,7 +20,7 @@ vi.mock("@/lib/quality", async () => ({
 
 beforeEach(() => {
   request.mockResolvedValue({});
-  access.mockImplementation((_id, _version, task) => task({ user: "user", sql: {}, b: { link_url: "https://example.com/" }, s: {} }));
+  access.mockImplementation((_id, _version, task) => task({ user: "user", sql: {}, b: { link_url: "https://example.com/" }, s: initial() }));
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -36,6 +40,9 @@ test("AI 키가 없으면 광고 표시를 검사하고, 페이지에서 문장�
   read.mockResolvedValue(["소개 문장입니다."]);
   expect((await proofread("a", 1, "제품을 제공받았어요.")).suggestions).toHaveLength(1);
   expect((await pageMaterials("a", 1)).lines).toEqual(["소개 문장입니다."]);
+  expect(save).toHaveBeenCalledWith({}, "a", expect.objectContaining({
+    servicePage: expect.objectContaining({ lines: ["소개 문장입니다."], watching: false, changes: [] }),
+  }));
   expect(read).toHaveBeenCalledWith("https://example.com/");
   expect((await strategies("a", 1)).error).toContain("설정");
   for (const fn of [charge, spell, draft]) expect(fn).not.toHaveBeenCalled();
@@ -51,4 +58,13 @@ test("검수와 전략은 같은 한도를 먼저 확인하고 응답이 끊겨�
   expect(result.suggestions).toHaveLength(1);
   expect(spell).toHaveBeenCalledTimes(1);
   expect(charge).toHaveBeenCalledTimes(2);
+});
+
+test("읽기에 실패하거나 응답 전에 프로젝트가 달라지면 마지막으로 읽은 값을 덮지 않는다", async () => {
+  read.mockRejectedValueOnce(new Error()).mockResolvedValueOnce([]).mockResolvedValueOnce(["월 9,900원"]);
+  expect((await pageMaterials("a", 1)).error).toContain("읽지 못했습니다");
+  expect((await pageMaterials("a", 1)).error).toContain("찾지 못했습니다");
+  access.mockResolvedValueOnce("https://example.com/").mockRejectedValueOnce(new InputError("버전 변경"));
+  expect((await pageMaterials("a", 1)).error).toBe("버전 변경");
+  expect(save).not.toHaveBeenCalled();
 });

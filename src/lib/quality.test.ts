@@ -62,3 +62,14 @@ test("서비스 주소도 피드와 같은 기준으로 내부 주소와 인증�
     await expect(readMaterials(url)).rejects.toThrow();
   }
 });
+
+test("긴 페이지의 마지막 가격을 찾고 기능이 추가돼도 기존 가격을 밀어내지 않는다", () => {
+  const intro = Array.from({ length: 130 }, (_, i) => "<p>서비스 사용 안내 문구 " + i + "</p>").join("");
+  const features = Array.from({ length: 24 }, (_, i) => "<p>사진 저장 기능 " + i + "</p>").join("");
+  expect(pageCandidates(intro + features + "<p>월 9,900원</p>")).toContain("월 9,900원");
+});
+
+test("비교 범위를 넘는 응답은 일부만 저장하지 않고 읽기 실패로 처리한다", () => {
+  const html = Array.from({ length: 1001 }, (_, i) => "<p>항목" + i + " 저장 기능</p>").join("");
+  expect(() => pageCandidates(html)).toThrow("비교할 문장이 너무 많습니다");
+});

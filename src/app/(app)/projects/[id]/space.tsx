@@ -35,6 +35,7 @@ import { useStableRows } from "@/app/ui/stable-rows";
 import { ChannelMark } from "@/app/ui/channel";
 import { stamp } from "@/lib/studio";
 import { change } from "./actions";
+import { useVisit } from "./use-visit";
 import { SpaceContext, type Props, type Run, useSpace, Action, Form, title, field, panel, row, muted } from "./shared";
 import { Drafts, Calendar, Editor, Past } from "./posts";
 import { Notes, Config, Account, Member, Team, Links } from "./settings";
@@ -114,6 +115,7 @@ export function StudioApp(props: Props) {
   const name = (id: string) => members.find((m) => m.person === id)?.label ?? (id === "system" ? "자동화" : "이전 팀원");
   const router = useRouter();
   const [pending, start] = useTransition();
+  useVisit(b.id);
   useEffect(() => {
     if (page === "write") return;
     const interval = setInterval(() => {

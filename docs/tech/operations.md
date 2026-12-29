@@ -32,6 +32,7 @@
 | `GOOGLE_LOGIN=1` | [Supabase Google 로그인](https://supabase.com/docs/guides/auth/social-login/auth-google)을 설정한 뒤 켠다. Supabase에서 앱의 `/auth/google`을 리디렉션 허용 목록에 넣는다. Google 콘솔에는 Supabase Auth의 콜백을 등록한다. 로그인 이메일이 일치하는 Google 사용자만 초대 링크로 참여한다. 로컬 시험용 메일 로그인은 기본으로 남겨 두었다. |
 | `TOKEN_KEY` | 외부 OAuth 토큰과 매출 서명 키, 프로젝트별 AI 키와 토큰을 암호화한다. 무작위 32바이트를 64자리 16진수로 넣는다. 교체하면 기존 연결에 재로그인이 필요하고 매출 서명 키도 다시 발급해야 한다. AI 연결은 프로젝트별로 다시 등록한다. |
 | `MORAK_CODEX_IMAGE` | Codex 액세스 토큰을 쓸 때만 필요하다. 아래에서 만든 Docker 이미지 ID 전체를 지정한다. |
+| `MORAK_CLAUDE_CODE` | 내 컴퓨터에 로그인된 Claude Code를 쓸 때만 필요하다. `claude` 실행 파일의 절대 경로를 넣는다. `APP_URL`이 `127.0.0.1`이나 `localhost`가 아니면 켜지지 않는다. |
 | `THREADS_CLIENT_ID`, `THREADS_CLIENT_SECRET` | [스레드](https://developers.facebook.com/documentation/threads/get-started/get-access-tokens-and-permissions) OAuth 콜백은 `/connect/threads/callback`이다. `THREADS_EXTRAS=1`을 켜고 다시 연결하면 스토리 공유와 키워드 검색 권한도 요청한다. [Meta의 공식 예제](https://github.com/fbsamples/threads_api/blob/main/src/index.js)를 참고했다. |
 | `INSTAGRAM_CLIENT_ID`, `INSTAGRAM_CLIENT_SECRET`, `INSTAGRAM_VERSION` | [인스타그램 로그인](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login) 콜백은 `/connect/instagram/callback`이다. 이미지 한 장과 여러 장, 릴스 게시를 지원한다. 게시 시점에만 미디어의 임시 공개 주소를 발급한다. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | 로그인과 별도로 GA4와 Search Console을 읽는다. 콜백은 `/connect/ga4/callback`, `/connect/gsc/callback`이다. 각각 GA4 속성 번호와 사이트 속성을 입력한다. 가입은 sign_up 이벤트를 센다. |
@@ -53,11 +54,25 @@
 - 소유자도 저장한 키와 토큰 원문을 조회할 수 없다. ‘연결 교체’와 ‘연결 삭제’는 모락에 저장한 값에만 적용된다. 이전 키를 폐기하려면 발급처에서도 처리한다. 이미 보낸 요청은 취소되지 않는다. 키를 바꿔도 이번 달 사용량은 유지된다.
 - 팀원은 초안과 다시 쓰기, 질문, 전략 추천, 글 검수와 답글 초안에 같은 키를 쓴다. 작업에 따라 프로젝트 소개, 말투, 글 재료, 최근 글과 제외 사유, 메모리, 전략, 반응 요약 또는 작성 중인 본문이 전달된다. 소재에 고객의 개인정보를 넣지 않는다. 답글은 사용자가 AI 초안을 요청할 때만 받은 메시지를 보낸다.
 - 두 API의 월 예산은 미국 달러로 0부터 10,000까지 입력한다. 한국 시간으로 매월 1일 0시부터 새로 센다. 0달러는 AI 요청을 모두 중지한다. 소유자는 이번 달 팀원별 요청 수, 확인된 토큰 수와 추정 비용을 볼 수 있다. 자동 초안도 같은 한도를 쓰며 사용량은 따로 표시한다. 자동 작업과 여러 묶음에 걸친 요청까지 포함해 프로젝트마다 한 시간에 최대 30번까지 AI를 호출한다. 다른 서비스로 자동 전환하지 않는다.
-- Claude는 [Messages API](https://platform.claude.com/docs/en/api/messages/create)와 [Claude Sonnet 4.6 표준 단가](https://platform.claude.com/docs/en/about-claude/pricing)를 적용한다. 입력 100만 토큰당 3달러, 출력 100만 토큰당 15달러로 계산한다.
+- 소유자가 프로젝트에 접속하지 않은 채 정한 기간이 지나면 자동 초안을 멈춰 AI를 쓰지 않는다. 기본은 14일이고, 소유자가 3·7·14·30일이나 ‘멈추지 않음’으로 바꾼다. ‘팀원 접속도 포함’을 켜면 팀원의 접속도 센다. 프로젝트 화면을 처음 열거나 조작할 때와 저장·생성 요청을 접속으로 센다. 켜 둔 탭의 자동 새로고침은 세지 않는다. 멈춘 동안에는 기본 문안도 만들지 않는다. 승인한 예약은 그대로 게시한다. 다시 접속하면 다음 예정일부터 만든다(DECISIONS 14차 72번). 구현은 `src/lib/ai-idle.ts`, 시험은 `src/lib/ai-budget.test.ts`에 있다.
+- ‘일주일 치 만들기’ 위의 질문에 답하면 그 내용으로 채널마다 첫 글을 쓰고, 초안을 저장할 때 소재함에도 한 번 저장한다. 생성에 실패하면 둘 다 저장하지 않는다. 자동 초안에서 소재가 모자라면 만든 글만 저장하고 그 주의 작업을 마친다. AI 오류로 일부만 만든 때는 한 시간 뒤 다시 시도한다(DECISIONS 17차 76번). 시험은 `src/lib/reliability.test.ts`에 있다.
+- 프로젝트 설정의 ‘스레드 글만 반말로 쓰기’는 AI가 새로 쓰거나 다시 쓰는 스레드 글에만 적용한다(DECISIONS 17차 75번).
+- 스레드 초안과 게시한 지 3일이 안 된 글에는 서비스 설명에서 찾은 주소로 만든 첫 답글을 보여 준다. 복사만 할 수 있고 자동으로 올리지 않는다. 본문에 이미 주소가 있는 글, 행사 글, 직접 작성한 글에는 보여 주지 않는다(DECISIONS 17차 77번).
+- 홍보 이미지는 초안 문구와 프로젝트 이름·색상·로고를 조합한다. 기본 시안은 브라우저에서 만들고, ‘AI로 시안 만들기’를 누르면 프로젝트에 연결된 AI에 본문과 브랜드 이름·말투·색상을 보내 도형과 배치를 한 번 요청한다. 시안을 버려도 AI 사용량에 포함된다. 시안에서 홍보 문구만 바꾸면 같은 삽화를 다시 그려 AI를 더 쓰지 않는다. 선택한 이미지만 저장하고, AI 시안은 게시 전 표시 검사를 거친다. 구현은 `src/lib/promo-canvas.ts`, `src/app/(app)/projects/[id]/promo-actions.ts`에 있다.
+- Claude는 [Messages API](https://platform.claude.com/docs/en/api/messages/create)와 [Claude Sonnet 5.6 표준 단가](https://platform.claude.com/docs/en/about-claude/pricing)를 적용한다. 입력 100만 토큰당 2달러, 출력 100만 토큰당 10달러로 계산한다.
 - OpenAI API 키로는 [Responses API](https://developers.openai.com/api/docs/guides/text)를 호출한다. [GPT-5.4 mini 표준 단가](https://developers.openai.com/api/docs/models/gpt-5.4-mini)를 적용한다. 100만 토큰당 입력 0.75달러, 캐시 입력 0.075달러, 출력 4.50달러로 계산한다. 응답 저장을 끄고 요청마다 100만분의 1달러 단위로 올림한다.
 - 두 API 모두 호출 전에 텍스트 요청 본문의 UTF-8 바이트 수에 512를 더한 입력량과 출력 5,000토큰을 가정해 금액을 확보한다. 잔액이 이보다 적으면 요청을 보내지 않는다. 응답의 토큰 수로 다시 계산하며, 거절이 확실하면 보류액을 푼다. 응답 유실이나 사용량 누락 시에는 월말까지 보류한다.
 - 한도는 이 프로젝트에서 시작한 요청의 추정액에 적용된다. 같은 키를 다른 곳에서 쓴 비용, 단가 변경과 세금 등에 따라 실제 청구액은 달라질 수 있다. 단가와 모델을 바꿀 때는 `src/lib/ai-ledger.ts`와 시험을 함께 확인한다.
 - 로컬 브라우저 시험은 `E2E_AI_SETTINGS=1 pnpm test:e2e`로 실행하면 임시 암호화 키로 등록·교체·삭제를 확인한다. 실제 키를 넣지 않는다. 아래에서 만든 이미지 ID를 `E2E_CODEX_IMAGE`에 함께 지정하면 Codex 토큰 등록 화면도 시험한다.
+
+### Claude Code 연결 (내 컴퓨터 전용)
+
+1. 터미널에서 `claude`를 실행해 본인 계정으로 로그인한다([Claude Code 인증 안내](https://code.claude.com/docs/en/authentication)). 모락은 로그인 정보를 읽거나 저장하지 않는다.
+2. `MORAK_CLAUDE_CODE`에 `which claude`로 나온 경로를 넣고 서버를 다시 시작한다. 소유자가 ‘AI 연결’에서 ‘이 컴퓨터의 Claude Code’를 고른다.
+3. 요청마다 빈 임시 폴더에서 Claude Code를 한 번 실행하고 폴더를 지운다. 도구, MCP, 개인 설정, 세션 저장은 모두 끈다. 90초가 지나면 중단한다. 구현은 `src/lib/claude-runner.ts`에 있다.
+4. 소유자의 요청과 자동 초안만 처리하고 팀원의 요청은 막는다. 월 예산은 실제 청구액이 아니라 API 요금으로 환산한 한도다. 구독 자체의 사용 한도도 함께 줄어든다.
+5. 구독 토큰은 등록할 수 없다. 개발자가 앱에서 구독 인증 정보를 모으거나 저장하거나 중계하는 것은 금지되어 있다([이용 조건](https://code.claude.com/docs/en/legal-and-compliance)). 전에 저장한 토큰은 쓰지 않으며 연결을 교체하거나 삭제할 때 지워진다.
+6. 공개 서버나 다른 사람이 쓰는 서비스에는 API 키를 쓴다.
 
 ### Codex 액세스 토큰 연결
 
