@@ -48,6 +48,10 @@ Docker 와 Supabase CLI, pnpm 이 필요하다.
 - `docs/research/notes/feature_references.md` — 기능 레퍼런스 조사(2026-12-13). 경쟁 도구·오픈소스에서 가져올 기능과 뺄 기능, Meta API 사실 정정(릴스 음악 등).
 - `docs/research/playbook/` — 마케팅 역사, 기법, 국내외 성공·실패 사례 모음. 서비스가 조언할 때 쓰는 재료(2026-12-22 부터).
 
+브랜드
+
+- `docs/brand/` — 아이콘 원본. 배경 없는 심볼(검정, 흰색)과 앱 아이콘(SVG, 1024px PNG)이 있다(DECISIONS 18차 78번). 브라우저 탭과 휴대폰 홈 화면에 쓰는 파일은 `src/app/` 에 있다.
+
 결정
 
 - [결정 기록](DECISIONS.md) — 서비스 이름의 뜻(DECISIONS 7차 61번)과 제품 설계에 관한 결정을 정리한다.
