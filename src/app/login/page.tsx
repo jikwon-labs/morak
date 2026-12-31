@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { MorakSymbol } from "../ui/morak-symbol";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "로그인" };
@@ -9,6 +10,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="flex min-h-dvh items-center justify-center px-5 pb-[12vh]">
       <div className="w-full max-w-sm">
+        <MorakSymbol className="mb-5 size-11" />
         {process.env.GOOGLE_LOGIN === "1" ? (
           <>
             <h1 className="mb-5 text-xl font-semibold">모락 로그인</h1>

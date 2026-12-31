@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useRef, type ReactNode } from "react";
 import { signOut } from "./actions";
+import { MorakSymbol } from "@/app/ui/morak-symbol";
 import { useStableRows } from "@/app/ui/stable-rows";
 import { ProjectTile } from "./project-tile";
 
@@ -48,7 +49,10 @@ function Rail({
   const square =
     "inline-flex size-11 items-center justify-center rounded-xl text-muted transition-colors hover:bg-hover hover:text-ink";
   return (
-    <div className="flex w-17 shrink-0 flex-col items-center border-r border-line bg-rail py-3">
+    <div className="flex w-17 shrink-0 flex-col items-center border-r border-line bg-rail pb-3">
+      <div className="mb-2 flex h-14 w-full shrink-0 items-center justify-center border-b border-line">
+        <MorakSymbol label="모락" className="size-7" />
+      </div>
       <ul aria-label="프로젝트" className="flex min-h-0 flex-col items-center gap-2 overflow-y-auto px-2 py-1">
         {ordered.rows.map((project) => (
           <li key={project.id} className="relative">

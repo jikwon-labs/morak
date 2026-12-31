@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ProjectForm } from "../(app)/projects/new/project-form";
 import { primaryButton, quietButton } from "../styles";
+import { MorakSymbol } from "../ui/morak-symbol";
 import { AccountList } from "./accounts";
 import { demoCreateProject, demoStart } from "./actions";
 import type { Notes } from "./data";
@@ -41,6 +42,7 @@ function Entry({ children }: { children: ReactNode }) {
 export function DemoLogin() {
   return (
     <Entry>
+      <MorakSymbol className="mb-5 size-11" />
       <h1 className="mb-5 text-xl font-semibold">모락 로그인</h1>
       <GoogleButton href="/demo/calendar">Google로 로그인</GoogleButton>
       <p className="mt-8 border-t border-line pt-3 text-muted">
