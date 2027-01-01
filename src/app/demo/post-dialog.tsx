@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { primaryButton, quietButton } from "../styles";
+import { blocked, Hint } from "../ui/hint";
 import { ChannelName } from "./channel";
 import { ClashNotice, useClash } from "./clash-notice";
 import { dayLabel, timeLabel } from "./data";
@@ -105,6 +106,7 @@ function EditScheduled({ post, today, close }: { post: DemoPost; today: string; 
         >
           예약 취소
         </button>
+        <Hint text={blocked("저장", problem)} />
         <button
           type="button"
           disabled={Boolean(problem)}

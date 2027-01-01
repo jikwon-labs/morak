@@ -2,6 +2,7 @@
 import { useOptimistic, useState, useTransition } from "react";
 import { aiLabels, aiProviders, CLAUDE_CODE, DEFAULT_IDLE_DAYS, idleDays } from "@/lib/ai-providers";
 import { Button, field, muted, panel, row, sub, useSpace, working } from "./shared";
+import { blocked as reasonFor, Hint } from "@/app/ui/hint";
 import { updateAI } from "./ai-actions";
 
 const usd = (amount: number) => "$" + (amount / 1_000_000).toLocaleString("ko-KR", {
@@ -119,12 +120,14 @@ export function AiSettings() {
       {aiProvider && (
         <div className="space-y-2 border-t border-line pt-3">
           <label className="block" htmlFor="idle-period">접속이 없을 때 자동 AI 멈춤</label>
+          <Hint text={reasonFor("자동 멈춤 설정", disabled && working)} />
           <select id="idle-period" className={field + " max-w-52"} disabled={disabled} title={disabled ? working : undefined} value={period}
             onChange={(e) => submit({ op: "idle", days: Number(e.target.value) as (typeof idleDays)[number] })}>
             {idleDays.map((days) => <option key={days} value={days}>{days ? days + "일 동안 없으면" : "멈추지 않음"}</option>)}
           </select>
           {period !== 0 && (
             <>
+              <Hint text={reasonFor("팀원 포함 설정", disabled && working)} />
               <label className={row}>
                 <input type="checkbox" disabled={disabled} title={disabled ? working : undefined} checked={includeTeam}
                   onChange={(e) => submit({ op: "idle", days: period, team: e.target.checked })} />

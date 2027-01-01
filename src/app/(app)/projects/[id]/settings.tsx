@@ -200,7 +200,7 @@ export function Team() {
         <Card as="div" name={m.label} className={row} key={m.person}>
           <Link href={"?view=member&member=" + m.person} className="mr-auto underline">
             {m.label}
-            {m.email !== m.label && " · " + m.email}
+            {m.label !== m.email && !m.label.endsWith(" · " + m.email) && " · " + m.email}
           </Link>
           {m.owner ? "소유자" : brand.owner && <Action op="팀원 제외" data={{ id: m.person }} />}
         </Card>
@@ -373,9 +373,10 @@ export function Account() {
               <h2>메일 받을 프로젝트</h2>
               <div role="group" aria-label="메일 받을 프로젝트" className="space-y-3">
                 {projects.map((b) => (
-                  <label className={row} key={b.id}>
+                  <label className={row + " relative"} key={b.id}>
                     <input type="checkbox" name="projects" value={b.id} defaultChecked={p?.projects.includes(b.id)} />
                     {b.name}
+                    <span className="sr-only">{twins(projects, (b) => b.name)(b)}</span>
                   </label>
                 ))}
               </div>

@@ -1,6 +1,7 @@
 "use client";
 import { submitReply, suggestReply, listPending, decideReply } from "./reply-actions";
 import { useState, useTransition } from "react";
+import { blocked, Hint } from "@/app/ui/hint";
 import { useStableRows } from "@/app/ui/stable-rows";
 import { day, stamp } from "@/lib/studio";
 import { firstLine } from "@/lib/calendar-notice";
@@ -131,6 +132,7 @@ function ReplyEditor({ item }: { item: ReturnType<typeof useSpace>["inbox"][numb
   return (
     <div className="space-y-2">
       <Form op="답글 저장" data={{ id: item.id }} button="답글 초안 저장" busy={busy}>
+        <Hint text={blocked("답글 입력", busy && working)} />
         <textarea className={field} name="text" value={text} onChange={(e) => setText(e.target.value)} maxLength={500}
           aria-label="답글 초안" placeholder="문의 내용을 확인하고 직접 답변을 작성해 주세요." required disabled={busy} title={busy ? working : undefined} />
       </Form>
@@ -210,6 +212,7 @@ function Approvals() {
         <p className={muted}>현재 계정으로 모락에서 게시한 스레드 글이 없습니다.</p>
       ) : (
         <>
+          <Hint text={blocked("게시물 선택", busy && working)} />
           <select aria-label="답글을 확인할 게시물" className={field} value={post} disabled={busy} title={busy ? working : undefined}
             onChange={(e) => { select(e.target.value); show(undefined); say(""); }}>
             {posts.map((p) => <option key={p.id} value={p.id}>{p.date} · {p.text.slice(0, 50)}</option>)}

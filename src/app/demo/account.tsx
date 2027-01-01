@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { primaryButton, quietButton } from "../styles";
+import { blocked, Hint } from "../ui/hint";
 import { OTHER_PROJECT } from "./data";
 import { EmailList, field } from "./email-list";
 import { useDemo } from "./store";
@@ -57,6 +58,7 @@ export function AccountSettings() {
           ))}
           <div className="flex items-center justify-end gap-3">
             <p role="status" className="empty:hidden">{saved ? "저장했습니다." : ""}</p>
+            <Hint text={blocked("저장", !account.name.trim() && "이름을 입력해 주세요.")} />
             <button type="submit" disabled={!account.name.trim()} title={account.name.trim() ? undefined : "이름을 입력해 주세요."} className={primaryButton}>
               저장
             </button>

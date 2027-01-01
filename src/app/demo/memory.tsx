@@ -3,6 +3,7 @@
 import { Check, Pencil, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { primaryButton, quietButton } from "../styles";
+import { blocked, Hint } from "../ui/hint";
 import { dayLabel, MEMORY_KINDS, TODAY, type Memory, type MemoryKind } from "./data";
 import { field } from "./email-list";
 import { useDemo } from "./store";
@@ -134,6 +135,7 @@ function MemoryForm({ initial, hint, onSave, onCancel }: FormProps) {
         <button type="button" onClick={onCancel} className={quietButton}>
           취소
         </button>
+        <Hint text={blocked("저장", !text.trim() && "기억할 내용을 입력해 주세요.")} />
         <button type="submit" disabled={!text.trim()} title={text.trim() ? undefined : "기억할 내용을 입력해 주세요."} className={primaryButton}>
           저장
         </button>

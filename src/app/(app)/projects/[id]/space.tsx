@@ -35,6 +35,7 @@ import { primaryButton, quietButton } from "@/app/styles";
 import { useStableRows } from "@/app/ui/stable-rows";
 import { ChannelMark } from "@/app/ui/channel";
 import { stamp } from "@/lib/studio";
+import { sameName } from "@/lib/twins";
 import { change } from "./actions";
 import { useVisit } from "./use-visit";
 import { SpaceContext, type Props, type Run, useSpace, Action, Form, Newest, title, field, panel, row, muted } from "./shared";
@@ -115,7 +116,10 @@ function BellMenu({ id }: { id: string }) {
   );
 }
 export function StudioApp(props: Props) {
-  const { brand: b, s, projects, view, members, accounts, version } = props;
+  const { brand: b, s, projects, view, accounts, version } = props;
+  /** 표시 이름이 같은 팀원은 이메일을 붙여 구별한다. 이름이 이미 자기 이메일이면 그대로 둔다. */
+  const members = props.members.map((m) => m.label !== m.email && props.members.some((other) => other.person !== m.person && sameName(other.label, m.label))
+    ? { ...m, label: m.label + " · " + m.email } : m);
   const [excluding, optimistic] = useOptimistic<string | undefined, string>(undefined, (_, id) => id);
   const page = pageOf(view);
   const Icon = icons[page];
@@ -222,7 +226,7 @@ export function StudioApp(props: Props) {
     instagram: <ProviderPage provider="instagram" />,
   };
   return (
-    <SpaceContext.Provider value={{ ...props, excluding, run, pending, name }}>
+    <SpaceContext.Provider value={{ ...props, members, excluding, run, pending, name }}>
       <div className="md:flex">
         <ProjectNav
           currentId={b.id}

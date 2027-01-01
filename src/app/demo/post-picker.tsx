@@ -4,6 +4,7 @@ import { Check, ImagePlus, LoaderCircle, RefreshCw, Undo2, X } from "lucide-reac
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { primaryButton, quietButton } from "../styles";
+import { blocked, Hint } from "../ui/hint";
 import { ChannelName } from "./channel";
 import { dayLabel, timeLabel, type Batch } from "./data";
 import { issuesOf, PostEditor, PostPicture, type Draft } from "./post-editor";
@@ -19,6 +20,7 @@ export function PostPicker({ batch, editing = false, cards = false }: { batch: B
   const [editingId, setEditingId] = useState(editing ? posts[0].id : undefined);
   const [remakingAll, setRemakingAll] = useState(false);
   const waiting = posts.filter((post) => !statusOf(post.id));
+  const remaking = waiting.some((post) => demo.changes[post.id]?.remaking) ? "초안을 다시 만들고 있습니다." : undefined;
   const approved = posts.filter((post) => statusOf(post.id) === "approved").length;
 
   const decide = (id: string, status: "approved" | "dropped", reason?: string) => {
@@ -118,11 +120,12 @@ export function PostPicker({ batch, editing = false, cards = false }: { batch: B
         />
       )}
       <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        <Hint text={waiting.length > 1 && !remakingAll && blocked("모두 다시 만들기", remaking)} />
         {waiting.length > 1 && !remakingAll && (
           <button
             type="button"
-            disabled={waiting.some((post) => demo.changes[post.id]?.remaking)}
-            title={waiting.some((post) => demo.changes[post.id]?.remaking) ? "초안을 다시 만들고 있습니다." : undefined}
+            disabled={Boolean(remaking)}
+            title={remaking}
             onClick={() => setRemakingAll(true)}
             className={`${quietButton} mr-auto gap-1.5 disabled:opacity-60`}
           >
@@ -130,6 +133,7 @@ export function PostPicker({ batch, editing = false, cards = false }: { batch: B
             남은 초안 {waiting.length}개 모두 다시 만들기
           </button>
         )}
+        <Hint text={blocked("예약하기", approved === 0 && "승인한 콘텐츠가 없습니다.")} />
         <button
           type="button"
           disabled={approved === 0}
@@ -156,6 +160,7 @@ function EditPost({ post, onSave }: { post: DemoPost; onSave: (change?: PostChan
         <button type="button" onClick={() => onSave()} className={quietButton}>
           취소
         </button>
+        <Hint text={blocked("저장", !draft.text.trim() && "내용을 입력해 주세요.")} />
         <button type="button" disabled={!draft.text.trim()} title={draft.text.trim() ? undefined : "내용을 입력해 주세요."} onClick={() => onSave({ text: draft.text, image: draft.image })} className={primaryButton}>
           저장
         </button>
@@ -225,6 +230,7 @@ function NoteForm({ label, placeholder, choices, initial = "", submit, required 
         <button type="button" onClick={onCancel} className={quietButton}>
           취소
         </button>
+        <Hint text={blocked(submit, required && !note.trim() && label + "를 적어 주세요.")} />
         <button type="submit" disabled={required && !note.trim()} title={required && !note.trim() ? label + "를 적어 주세요." : undefined} className={primaryButton}>
           {submit}
         </button>
@@ -350,6 +356,7 @@ function ReadPost({ post: current, status, onEdit, onApprove, onDrop, reason, on
               <button type="button" aria-describedby={`post-${post.id}`} onClick={onEdit} className={quietButton}>
                 수정하기
               </button>
+              <Hint text={blocked("승인", issue?.message)} />
               <button type="button" disabled={Boolean(issue)} title={issue?.message} aria-describedby={issue ? undefined : `post-${post.id}`} onClick={onApprove} className={primaryButton}>
                 승인
               </button>

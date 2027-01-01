@@ -4,6 +4,9 @@ import type { Space } from "@/lib/db";
 import type { Post, Provider } from "@/lib/studio";
 import { firstLine } from "@/lib/calendar-notice";
 import { primaryButton, quietButton } from "@/app/styles";
+import { blocked, Hint } from "@/app/ui/hint";
+
+export { twins } from "@/lib/twins";
 export type Props = Space & {
   connectError: boolean;
   projects: { name: string; id: string; image?: string; failed: number; waiting: number }[];
@@ -30,15 +33,6 @@ export const title = "text-xl font-semibold";
 export const muted = "text-muted text-sm";
 export const sub = "font-semibold text-ink";
 export const postName = (p: Post) => [p.channel, p.date, p.time, firstLine(p.text)].join(" ");
-/** 이름이 같은 항목이 여러 개일 때만 이름 뒤에 붙일 순번을 준다. */
-export function twins<T extends { id: string }>(items: readonly T[], nameOf: (item: T) => string) {
-  const names = items.map(nameOf);
-  return (item: T) => {
-    const name = nameOf(item);
-    const same = items.filter((_, i) => names[i] === name);
-    return same.length > 1 ? ` · 같은 이름 ${same.length}개 중 ${same.findIndex(({ id }) => id === item.id) + 1}번째` : "";
-  };
-}
 export const working = "먼저 시작한 작업을 처리하고 있습니다.";
 
 const CardId = createContext("");
@@ -58,22 +52,26 @@ export function Card({ name, as: Tag = "article", className = panel, children }:
     </CardId>
   );
 }
-/** 프로젝트 화면의 기본 버튼. why 는 지금 누를 수 없는 이유다. 이유가 있으면 막고, 마우스를 올리거나 도구로 읽을 때 알려 준다. */
+/** 프로젝트 화면의 기본 버튼. why 는 지금 누를 수 없는 이유다. 이유가 있으면 막고, 마우스를 올리거나 화면 구조를 읽을 때 알려 준다. */
 export function Button({ why, primary, danger, className = "", ...props }: Omit<ComponentProps<"button">, "disabled"> & {
   why?: string | false;
   primary?: boolean;
   danger?: boolean;
 }) {
   const card = useContext(CardId);
+  const name = props["aria-label"] ?? (typeof props.children === "string" ? props.children : "");
   return (
-    <button
-      type="button"
-      {...props}
-      disabled={!!why}
-      title={why || undefined}
-      aria-describedby={why ? undefined : card || undefined}
-      className={`${primary ? primaryButton : quietButton + " disabled:opacity-50"} ${danger ? "text-danger" : ""} ${className}`}
-    />
+    <>
+      <Hint text={blocked(name, why)} />
+      <button
+        type="button"
+        {...props}
+        disabled={!!why}
+        title={why || undefined}
+        aria-describedby={why ? undefined : card || undefined}
+        className={`${primary ? primaryButton : quietButton + " disabled:opacity-50"} ${danger ? "text-danger" : ""} ${className}`}
+      />
+    </>
   );
 }
 /** 읽는 중에 새 항목이 들어와 순서가 밀렸을 때만 누를 수 있다. */

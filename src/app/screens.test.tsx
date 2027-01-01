@@ -83,6 +83,12 @@ function problemsIn(html: string) {
     || (p.name === "fieldset" ? textOf(getElementsByTagName("legend", p.children, true, 1)) : "")
     || (["li", "tr"].includes(p.name) ? textOf(p.children) : "")).filter(Boolean).join(" > ");
 
+  /** 막힌 이유는 바로 앞의 Hint 로 알린다. title 이나 설명(describedby)은 AI용 화면 구조에 나오지 않는다. */
+  const hinted = (el: El) => {
+    const before = DomUtils.prevElementSibling(parents(el).find((p) => p.name === "label") ?? el);
+    return before && isTag(before) && before.attribs.role === "note" && !!before.attribs.title;
+  };
+
   const problems: string[] = [];
   const shown = all.filter((el) => !isHidden(el) && !parents(el).some(isHidden));
   const controls = shown.filter((el) => ["button", "summary", ...FIELDS].includes(el.name) && el.attribs.type !== "hidden" || el.name === "a" && "href" in el.attribs);
@@ -97,7 +103,7 @@ function problemsIn(html: string) {
     if (twin && !(el.name === "a" && twin.attribs.href === el.attribs.href)) problems.push(`구별되지 않음: ${where}`);
     seen.set(key, el);
     const blocker = [el, ...parents(el).filter((p) => p.name === "fieldset")].find((p) => "disabled" in p.attribs);
-    if (blocker && ![el, blocker].some((p) => p.attribs.title || p.attribs["aria-describedby"])) problems.push(`못 누르는 이유 없음: ${where}`);
+    if (blocker && !(blocker === el ? hinted(el) : blocker.attribs.title)) problems.push(`못 누르는 이유 없음: ${where}`);
   }
   for (const el of shown) {
     if (el.attribs["aria-label"] && NAMELESS.includes(el.name) && !el.attribs.role) problems.push(`이름을 붙일 수 없는 자리: ${el.attribs["aria-label"]}`);
@@ -127,7 +133,8 @@ describe("프로젝트 화면", () => {
     const twice = <T extends { id: string; text?: string }>(list: T[] = []) =>
       list.flatMap((item) => [item, { ...item, id: item.id + "-2", ...(item.text && { text: item.text + "\n뒷부분은 다릅니다." }) }]);
     const { s } = example;
-    check(<StudioApp {...example} view={view} links={twice(example.links)} inbox={twice(example.inbox)} s={{
+    const members = example.members.map((m) => ({ ...m, label: "지원" }));
+    check(<StudioApp {...example} view={view} projects={twice(example.projects)} members={members} links={twice(example.links)} inbox={twice(example.inbox)} s={{
       ...s, posts: twice(s.posts), notes: twice(s.notes), memory: twice(s.memory), suggestions: twice(s.suggestions), advice: twice(s.advice),
       reports: twice(s.reports), strategies: twice(s.strategies), series: twice(s.series), milestones: twice(s.milestones),
       campaigns: twice(s.campaigns), creators: twice(s.creators),
@@ -135,6 +142,18 @@ describe("프로젝트 화면", () => {
   });
   test.each(Object.keys(pageNames))("소유자가 아닌 팀원이 보는 %s", (view) =>
     check(<StudioApp {...example} brand={{ ...example.brand, owner: false }} view={view} />));
+  test("다른 사람의 이메일을 표시 이름으로 써도 실제 이메일이 보인다", () => {
+    const [me, mate] = example.members;
+    const team = (...labels: string[]) => {
+      const members = [{ ...me, email: "admin@example.com", label: labels[0] }, { ...mate, email: "min@example.com", label: labels[1] }];
+      const root = parseDocument(renderToStaticMarkup(<StudioApp {...example} members={members} view="settings" />));
+      const links = findAll((el) => el.name === "a" && !!el.attribs.href?.includes("view=member&member=") && el.attribs.class?.includes("underline"), root.children);
+      return links.map((el) => squash(DomUtils.textContent(el)));
+    };
+    expect(team("지원", "admin@example.com")).toEqual(["지원 · admin@example.com", "admin@example.com · min@example.com"]);
+    expect(team("admin@example.com", "admin@example.com")).toEqual(["admin@example.com", "admin@example.com · min@example.com"]);
+    expect(team("지원", "지원")).toEqual(["지원 · admin@example.com", "지원 · min@example.com"]);
+  });
   test("AI로 만든 이미지를 붙인 글", () => {
     const draft = { ...example.s.posts[0], image: "/media/a", alt: "홍보", ai: true, images: [{ image: "/media/a", alt: "홍보", generated: true }] };
     check(<StudioApp {...example} personal={{ draft, seen: null }} view="write" />);
@@ -166,7 +185,7 @@ describe("프로젝트 밖 화면", () => {
     }
   });
   test("링크 모음", async () => {
-    server.rows = [["기능 안내", "가입 안내"].map((label) => ({ id: label, label, name: "영수증 앱" }))];
+    server.rows = [["기능 안내", "가입 안내", "가입  안내"].map((label, id) => ({ id: "link-" + id, label, name: "영수증 앱" }))];
     check(await Profile(at({ id: token })));
   });
   test("콘텐츠 미리보기", async () => {

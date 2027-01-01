@@ -2,6 +2,7 @@
 
 import { CalendarClock, CalendarPlus, PencilLine, SquarePen } from "lucide-react";
 import { useState } from "react";
+import { blocked, Hint } from "../ui/hint";
 import { ChannelName } from "./channel";
 import { ACTIVITIES, dayLabel, NOW, timeLabel, TODAY } from "./data";
 import { PostDialog } from "./post-dialog";
@@ -37,6 +38,7 @@ export function MemberActivity() {
               const post = posts.find((other) => other.id === postId);
               return (
                 <li key={time}>
+                  <Hint text={blocked(action, !post && "예약이 취소되어 열 수 없습니다.")} />
                   <button type="button" disabled={!post} title={post ? undefined : "예약이 취소되어 열 수 없습니다."} onClick={() => setOpenId(postId)} className="flex w-full gap-3 px-1 py-3 text-left transition-colors enabled:hover:bg-hover">
                     <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />
                     <span className="min-w-0 flex-1">

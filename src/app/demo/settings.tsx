@@ -6,6 +6,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { planOf } from "@/lib/cadence";
 import { LIMITS, MOODS } from "@/lib/project-input";
 import { primaryButton, quietButton } from "../styles";
+import { blocked, Hint } from "../ui/hint";
 import { ProjectTile } from "../(app)/project-tile";
 import { AccountList } from "./accounts";
 import { CadenceSettings } from "./cadence";
@@ -253,6 +254,7 @@ function DeleteProject() {
             <button type="button" onClick={() => ref.current?.close()} className={quietButton}>
               취소
             </button>
+            <Hint text={blocked("프로젝트 삭제", !matches && "프로젝트 이름을 똑같이 입력해 주세요.")} />
             <button
               type="submit"
               disabled={!matches}

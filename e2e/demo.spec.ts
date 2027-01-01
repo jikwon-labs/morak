@@ -21,6 +21,17 @@ test("목업 화면이 모두 열리고 옆으로 넘치지 않는다", async ({
   expect(errors).toEqual([]);
 });
 
+test("누를 수 없는 이유가 AI용 화면 구조에 글로 나온다", async ({ page }) => {
+  const seen = () => page.ariaSnapshot({ mode: "ai" });
+  await page.goto("/demo/drafts");
+  expect(await seen()).toContain('note "예약하기 사용 불가 · 승인한 콘텐츠가 없습니다."');
+  await page.goto("/demo/materials");
+  const reason = 'note "소재 저장 사용 불가 · 소재 메모를 입력해 주세요."';
+  expect(await seen()).toContain(reason);
+  await page.getByLabel("소재 메모").fill("오늘 첫 문의를 받았다");
+  expect(await seen()).not.toContain(reason);
+});
+
 test("바로가기는 열고 닫을 수 있고 상태를 기억한다", async ({ page, isMobile }, info) => {
   await page.goto("/demo/advice");
   const panel = page.getByRole("navigation", { name: "데모 바로가기" });

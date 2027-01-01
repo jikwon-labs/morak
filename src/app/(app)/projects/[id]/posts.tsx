@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CalendarBoard } from "@/app/ui/calendar";
 import { ChannelName, ChannelMark } from "@/app/ui/channel";
 import { useStableRows } from "@/app/ui/stable-rows";
+import { Hint } from "@/app/ui/hint";
 import { Segment } from "@/app/ui/segment";
 import { WhenFields } from "@/app/ui/when";
 import { type Content, type Post, channels, providerOf, issues, kindLabel, postStatusLabel, emptyContent, dateOf, stamp, instant, goals, isChain, chainNotice, joinParts } from "@/lib/studio";
@@ -122,11 +123,14 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
         <PostMedia content={c} update={update} uploading={uploading} onBusy={setUploading} />
         <PublishPreview content={c} handle={ready?.handle} />
         {(image || uploading) && (
-          <label className={row}>
-            <input type="checkbox" disabled={!!fixed} title={fixed || undefined} checked={c.ai}
-              onChange={(e) => update({ ai: e.target.checked, images: c.images?.map((item) => ({ ...item, marked: undefined })) })} />
-            AI로 생성한 이미지
-          </label>
+          <>
+            <Hint text={fixed} />
+            <label className={row}>
+              <input type="checkbox" disabled={!!fixed} title={fixed || undefined} checked={c.ai}
+                onChange={(e) => update({ ai: e.target.checked, images: c.images?.map((item) => ({ ...item, marked: undefined })) })} />
+              AI로 생성한 이미지
+            </label>
+          </>
         )}
         {channel === "스레드" && (
           <details className="space-y-3">

@@ -4,6 +4,7 @@ import { ImagePlus, Sparkles, X } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { primaryButton, quietButton } from "../styles";
+import { blocked, Hint } from "../ui/hint";
 import { MATERIAL_KINDS, type MaterialKind } from "./data";
 import { DraftProgress } from "./draft-progress";
 import { Segment } from "./segment";
@@ -73,6 +74,7 @@ export function Materials() {
               }}
             />
           </label>
+          <Hint text={blocked("소재 저장", !text.trim() && "소재 메모를 입력해 주세요.")} />
           <button type="submit" disabled={!text.trim()} title={text.trim() ? undefined : "소재 메모를 입력해 주세요."} className={primaryButton}>
             소재 저장
           </button>

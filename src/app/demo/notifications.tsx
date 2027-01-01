@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { useStableRows } from "../ui/stable-rows";
 import { quietButton } from "../styles";
+import { blocked, Hint } from "../ui/hint";
 import { dayLabel, LIBRARY, SEARCHES, timeLabel, TODAY, visitsAround } from "./data";
 import { useDemo } from "./store";
 
@@ -163,6 +164,7 @@ export function NotificationBell({ defaultOpen, id }: { defaultOpen?: boolean; i
       >
         <div className="flex min-h-13 items-center gap-3 border-b border-line pr-2 pl-4">
           <h2 className="mr-auto font-semibold">알림</h2>
+          <Hint text={blocked("최신순", !ordered.reordered && "이미 최신순입니다.")} />
           <button type="button" className={`${quietButton} border-transparent text-muted disabled:opacity-50`} disabled={!ordered.reordered} title={ordered.reordered ? undefined : "이미 최신순입니다."} onClick={ordered.reset}>최신순</button>
           {unread > 0 && (
             <button type="button" onClick={() => read(notices.filter((notice) => !notice.pending).map((notice) => notice.id))} className={`${quietButton} border-transparent text-muted`}>

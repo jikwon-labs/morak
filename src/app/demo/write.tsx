@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { primaryButton, quietButton } from "../styles";
+import { blocked, Hint } from "../ui/hint";
 import { ChannelMark } from "./channel";
 import { ClashNotice, useClash } from "./clash-notice";
 import { TODAY } from "./data";
@@ -54,9 +55,11 @@ export function WritePost({ example, booking }: { example?: Draft; booking?: Wri
           <div className="mr-auto">
             <WhenFields date={date} time={time} min={TODAY} onChange={change} />
           </div>
+          <Hint text={blocked("지금 게시", problem)} />
           <button type="button" disabled={Boolean(problem)} title={problem} onClick={() => save({ date: TODAY, time: "18:00" })} className={`${quietButton} disabled:opacity-60`}>
             지금 게시
           </button>
+          <Hint text={blocked("예약하기", unbooked)} />
           <button type="button" disabled={Boolean(unbooked)} title={unbooked} onClick={() => save({ date, time })} className={`${primaryButton} min-w-36`}>
             {clash ? "그대로 예약하기" : "예약하기"}
           </button>

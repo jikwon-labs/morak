@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useRef, type ReactNode } from "react";
 import { signOut } from "./actions";
+import { Hint } from "@/app/ui/hint";
 import { MorakSymbol } from "@/app/ui/morak-symbol";
 import { useStableRows } from "@/app/ui/stable-rows";
+import { twins } from "@/lib/twins";
 import { ProjectTile } from "./project-tile";
 
 export type NavItem = {
@@ -47,6 +49,7 @@ function Rail({
   onPick,
 }: NavProps & { onPick?: () => void }) {
   const ordered = useStableRows(projects);
+  const twin = twins(ordered.rows, (project) => project.name);
   const square =
     "inline-flex size-11 items-center justify-center rounded-xl text-muted transition-colors hover:bg-hover hover:text-ink";
   return (
@@ -59,8 +62,8 @@ function Rail({
           <li key={project.id} className="relative">
             <Link
               href={project.href ?? `/projects/${project.id}`}
-              title={project.waiting ? project.name + " · 승인 대기 " + project.waiting + "개" : project.name}
-              aria-label={[project.name, project.alert ?? (project.waiting && `승인 대기 ${project.waiting}개`)].filter(Boolean).join(", ")}
+              title={project.name + twin(project) + (project.waiting ? " · 승인 대기 " + project.waiting + "개" : "")}
+              aria-label={[project.name + twin(project), project.alert ?? (project.waiting && `승인 대기 ${project.waiting}개`)].filter(Boolean).join(", ")}
               aria-current={project.id === currentId ? "page" : undefined}
               onClick={onPick}
               className="block rounded-xl border-2 border-transparent p-0.5 transition-colors hover:border-line-strong aria-[current=page]:border-ink"
@@ -125,11 +128,11 @@ function Sidebar({ project, sections, onPick }: { project: Project; sections: Na
             {title && <h2 className="px-2 pb-1 text-xs font-medium text-muted">{title}</h2>}
             <ul className="space-y-px">
               {items.map(({ label, href, icon: Icon, mark, onSelect, current, count, status }) => (
-                <li key={href}>
+                <li key={href} className="relative">
+                  <Hint text={count ? `${label}에서 처리할 항목 ${count}개` : status === "ok" ? `${label} 연결됨` : status === "off" && `${label} 연결 안 됨`} />
                   <Link
                     href={href}
                     aria-current={current ? "page" : undefined}
-                    title={count ? `처리할 항목 ${count}개` : status === "ok" ? "연결됨" : status === "off" ? "연결 안 됨" : undefined}
                     onClick={() => {
                       onSelect?.();
                       onPick?.();
