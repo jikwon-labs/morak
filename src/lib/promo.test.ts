@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { designPromo } from "../app/(app)/projects/[id]/promo-actions";
 import { emptyContent, issues } from "./studio";
-import { changeImages, promoHeadline } from "./promo";
+import { changeImages } from "./promo";
 import { InputError } from "./input";
 
 const { generate, charge, access, key } = vi.hoisted(() => ({
@@ -66,5 +66,4 @@ test("AI 삽화가 있을 때만 생성 표시를 강제하고 다른 첨부의 
   expect(rest.ai).toBe(true);
   expect(changeImages(rest, [ordinary]).ai).toBe(false);
   expect(changeImages(rest, []).ai).toBe(false);
-  expect(promoHeadline("https://example.com\n월 9,900원입니다. 다음 문장")).toBe("월 9,900원입니다.");
 });

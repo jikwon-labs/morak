@@ -1,39 +1,52 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
-import { promoHeadline, type Illustration } from "@/lib/promo";
+import { useEffect, useRef, useState } from "react";
+import { drawCards } from "@/lib/card-canvas";
+import { cardText, readCards } from "@/lib/cards";
+import type { Illustration } from "@/lib/promo";
 import { poster } from "@/lib/promo-canvas";
 import { designPromo } from "./promo-actions";
 import { Button, field, muted, row, useSpace } from "./shared";
 
-type Preview = { url: string; blob: Blob; source: string; generated: boolean; alt: string };
+type Shot = { url: string; blob: Blob; alt: string };
+type Preview = { shots: Shot[]; source: string; generated: boolean };
 
-export function PromoImage({ text, append, onBusy }: {
+export function PromoImage({ text, remaining, append, onBusy }: {
   text: string;
-  append: (item: { image: string; alt: string; generated: boolean }) => void;
+  remaining: number;
+  append: (items: { image: string; alt: string; generated?: boolean }[]) => void;
   onBusy: (busy: boolean) => void;
 }) {
   const { brand, s, version, ai } = useSpace();
   const [open, setOpen] = useState(false);
-  const [edited, edit] = useState<{ text: string; headline: string }>();
-  const headline = edited?.text === text ? edited.headline : promoHeadline(text);
+  const [edited, edit] = useState<{ text: string; value: string }>();
+  const value = edited?.text === text ? edited.value : cardText(text);
+  const cards = readCards(value);
+  const headline = cards[0]?.title ?? "";
+  const [closing, setClosing] = useState(!!(brand.link_url || s.logo));
+  const count = cards.length && cards.length + Number(closing);
   const [preview, setPreview] = useState<Preview>();
+  // 일부만 저장하고 실패했을 때 다시 누르면 남은 장만 올린다.
+  const uploaded = useRef(new WeakMap<Blob, string>());
   const [error, showError] = useState("");
   const [busy, setBusy] = useState("");
   const color = s.brandColor ?? "#5e6ad2";
   const [saved, remember] = useState<{ key: string; art: Illustration }>();
   const key = JSON.stringify([brand.id, brand.name, brand.mood, color, text]);
   const reuse = saved?.key === key ? saved.art : undefined;
-  const source = JSON.stringify([key, s.logo, headline]);
+  const source = JSON.stringify([key, s.logo, brand.link_url, value, closing]);
   const current = preview?.source === source ? preview : undefined;
-  const unready = !text.trim() ? "먼저 초안 본문을 입력하세요." : !headline.trim() ? "홍보 문구를 입력해 주세요."
-    : headline.length > 84 ? "홍보 문구를 84자 이하로 줄여 주세요." : "";
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
+  const empty = !text.trim() ? "먼저 초안 본문을 입력하세요." : !headline ? "카드에 넣을 글을 입력해 주세요." : "";
+  const crowded = count > remaining ? `지금은 ${remaining}장까지 넣을 수 있습니다. 카드를 ${count - remaining}장 줄여 주세요.` : "";
+  const tooLong = headline.length > 84 ? "AI 삽화로 만들려면 첫 줄을 84자 이하로 줄여 주세요." : "";
+  const overflow = current && current.shots.length > remaining
+    ? `지금은 ${remaining}장까지 첨부할 수 있습니다. 카드를 줄여 다시 만들거나 다른 이미지를 지워 주세요.` : "";
+  useEffect(() => () => preview?.shots.forEach(({ url }) => URL.revokeObjectURL(url)), [preview]);
 
   async function create(mode: "basic" | "new" | "reuse") {
-    if (unready || busy) return;
-    setBusy("시안 만드는 중");
+    if (empty || (mode === "basic" ? crowded : tooLong) || busy) return;
+    setBusy("이미지 만드는 중");
     onBusy(true);
     showError("");
     setPreview(undefined);
@@ -45,35 +58,53 @@ export function PromoImage({ text, append, onBusy }: {
         art = result.art;
         remember({ key, art });
       }
-      const blob = await poster({ name: brand.name, logo: s.logo, color, headline: headline.trim(), art });
-      setPreview({ url: URL.createObjectURL(blob), blob, generated: !!art, source, alt: brand.name + " · " + headline.trim() });
-    } catch {
-      showError("시안을 만들지 못했습니다. 문구와 프로젝트 로고를 확인해 주세요.");
+      const look = { name: brand.name, logo: s.logo, color };
+      const blobs = art ? [await poster({ ...look, headline, art })]
+        : await drawCards(cards, { ...look, link: brand.link_url ?? undefined }, closing);
+      setPreview({ source, generated: !!art, shots: blobs.map((blob, i) => ({
+        blob, url: URL.createObjectURL(blob),
+        alt: [brand.name, ...(art ? [headline] : cards[i] ? [cards[i].title, cards[i].body] : [brand.link_url])]
+          .filter(Boolean).join(" · ").replace(/\s+/g, " ").slice(0, 500),
+      })) });
+    } catch (e) {
+      showError(!(e instanceof RangeError) ? "이미지를 만들지 못했습니다. 글과 프로젝트 로고를 확인해 주세요."
+        : Number(e.message) > cards.length ? "서비스 이름이나 주소가 길어 마지막 장에 들어가지 않습니다. 마지막 장을 빼고 만들어 주세요."
+          : e.message + "번째 카드의 글이 깁니다. 글을 줄이거나 빈 줄을 넣어 나눠 주세요.");
     } finally {
       setBusy("");
       onBusy(false);
     }
   }
 
-  function close() {
+  function discard() {
     setPreview(undefined);
     showError("");
     setOpen(false);
   }
 
   async function attach() {
-    if (!current || busy) return;
+    if (!current || overflow || busy) return;
     setBusy("첨부 중");
     onBusy(true);
     showError("");
     try {
-      const response = await fetch("/media/" + brand.id, { method: "POST", body: current.blob });
-      if (!response.ok) throw Error();
-      const { url } = await response.json();
-      append({ image: url, alt: current.alt, generated: current.generated });
-      close();
+      const done = await Promise.allSettled(current.shots.map(async ({ blob, alt }) => {
+        let image = uploaded.current.get(blob);
+        if (!image) {
+          const response = await fetch("/media/" + brand.id, { method: "POST", body: blob });
+          if (!response.ok) throw Error();
+          image = (await response.json() as { url: string }).url;
+          uploaded.current.set(blob, image);
+        }
+        return { image, alt, ...(current.generated && { generated: true }) };
+      }));
+      append(done.map((item) => {
+        if (item.status === "rejected") throw item.reason;
+        return item.value;
+      }));
+      discard();
     } catch {
-      showError("이미지를 저장하지 못했습니다. 시안은 남아 있으니 다시 첨부해 주세요.");
+      showError("이미지를 저장하지 못했습니다. 만든 이미지는 남아 있으니 다시 첨부해 주세요.");
     } finally {
       setBusy("");
       onBusy(false);
@@ -82,36 +113,45 @@ export function PromoImage({ text, append, onBusy }: {
 
   return (
     <div className="space-y-2">
-      <Button aria-expanded={open} onClick={() => open ? close() : setOpen(true)}>홍보 이미지 만들기</Button>
+      <Button aria-expanded={open} onClick={() => open ? discard() : setOpen(true)}>홍보 이미지 만들기</Button>
       {open && (
         <div className="space-y-3 rounded-lg border border-line p-3">
           <label className="block text-sm">
-            홍보 문구
-            <input className={field + " mt-1"} value={headline} maxLength={84}
-              onChange={(e) => edit({ text, headline: e.target.value })} />
+            카드에 넣을 글
+            <textarea className={field + " mt-1"} rows={8} value={value}
+              onChange={(e) => edit({ text, value: e.target.value })} />
           </label>
-          {!text.trim() ? <p className={muted}>{unready}</p> :
-            headline.length > 84 && <p role="alert">{unready}</p>}
-          <p className={muted}>프로젝트 이름과 브랜드 색, 등록한 로고로 한 장을 만듭니다. 기본 디자인은 AI를 쓰지 않습니다.</p>
+          {!text.trim() && <p className={muted}>{empty}</p>}
+          <p className={muted}>빈 줄을 넣으면 다음 장으로 넘어갑니다. 장마다 첫 줄은 크게, 나머지는 작게 들어갑니다.</p>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={closing} onChange={(e) => setClosing(e.target.checked)} />
+            마지막 장에 {brand.link_url ? "서비스 이름과 주소" : "서비스 이름"} 넣기
+          </label>
+          {crowded && <p role="alert">{crowded}</p>}
           <div className={row}>
-            <Button why={unready} onClick={() => create("basic")}>기본 시안 만들기</Button>
-            {reuse && <Button why={unready} onClick={() => create("reuse")}>같은 삽화로 다시 그리기 · 무료</Button>}
-            {ai && <Button why={unready} onClick={() => create("new")}>{reuse ? "새 AI 삽화 만들기 · 1회" : "AI로 시안 만들기 · 1회"}</Button>}
+            <Button why={empty || crowded} onClick={() => create("basic")}>{count ? "카드 " + count + "장 만들기" : "카드 만들기"}</Button>
+            {reuse && <Button why={empty || tooLong} onClick={() => create("reuse")}>같은 삽화로 다시 그리기 · 무료</Button>}
+            {ai && <Button why={empty || tooLong} onClick={() => create("new")}>{reuse ? "새 AI 삽화 만들기 · 1회" : "AI 삽화로 한 장 만들기 · 1회"}</Button>}
           </div>
+          {ai && !empty && tooLong && <p className={muted}>{tooLong}</p>}
           <p className={muted}>{ai
-            ? "AI 시안은 본문과 브랜드 정보를 연결된 AI에 보내 삽화를 그립니다. 첨부하지 않아도 사용량에 포함됩니다."
-            : "프로젝트에 AI를 연결하면 본문에 맞춰 삽화도 만들 수 있습니다."}</p>
+            ? "카드는 AI 없이 만듭니다. AI 삽화는 본문과 브랜드 정보를 연결된 AI에 보내 그리며, 첨부하지 않아도 사용량에 포함됩니다."
+            : "카드는 AI 없이 만듭니다. 프로젝트에 AI를 연결하면 본문에 맞춰 삽화도 만들 수 있습니다."}</p>
           {busy && <p role="status">{busy}</p>}
           {error && <p role="alert">{error}</p>}
-          {preview && !current && <p className={muted}>본문이나 문구가 바뀌었습니다. 시안을 다시 만들어 주세요.</p>}
+          {preview && !current && <p className={muted}>글이 바뀌었습니다. 이미지를 다시 만들어 주세요.</p>}
           {current && (
             <>
-              <Image src={current.url} alt="홍보 이미지 미리보기" unoptimized width={1080} height={1350}
-                className="w-full max-w-xs rounded-lg" />
+              <div className="flex gap-2 overflow-x-auto" tabIndex={0} role="group" aria-label="홍보 이미지 미리보기">
+                {current.shots.map(({ url, alt }) => (
+                  <Image key={url} src={url} alt={alt} unoptimized width={1080} height={1350} className="h-auto w-56 shrink-0 rounded-lg" />
+                ))}
+              </div>
               {current.generated && <p className={muted}>첨부하면 게시 전 검사에서 AI 생성 표시를 확인합니다.</p>}
+              {overflow && <p role="alert">{overflow}</p>}
               <div className={row}>
-                <Button primary onClick={attach}>이 이미지 첨부</Button>
-                <Button onClick={close}>시안 버리기</Button>
+                <Button primary why={overflow} onClick={attach}>{current.shots.length > 1 ? current.shots.length + "장 모두 첨부" : "이 이미지 첨부"}</Button>
+                <Button onClick={discard}>버리기</Button>
               </div>
             </>
           )}

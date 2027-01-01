@@ -1,0 +1,28 @@
+src/lib/card-canvas.ts 는 아래 저장소의 templates/blueprint 에 있는 cover, content, cta 템플릿의 배치와 크기, 색을 옮겨 고친 것이다.
+
+https://github.com/junghwaYang/instagram-card-news
+커밋 9959842c87037714e782bfd4e5f89661ffe64dae (2027-01-02 확인)
+
+저장소에는 라이선스 파일이 없고 README 와 skill-package/package.json 에 MIT 라고 적혀 있다. 아래는 MIT 라이선스 전문이다.
+
+MIT License
+
+Copyright (c) junghwaYang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

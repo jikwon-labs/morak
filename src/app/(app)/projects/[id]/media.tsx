@@ -313,7 +313,7 @@ export function PostMedia({ content, update, uploading, onBusy }: {
         />
       )}
       {images.length < maxImages && (
-        <PromoImage text={content.text} onBusy={onBusy} append={(item) => change([...images, item])} />
+        <PromoImage text={content.text} remaining={maxImages - images.length} onBusy={onBusy} append={(items) => change([...images, ...items])} />
       )}
       {!displayed.length && videoReady && (
         <label className={quietButton + " cursor-pointer"}>

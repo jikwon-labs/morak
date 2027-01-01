@@ -11,11 +11,6 @@ export type Layer = {
 };
 export type Illustration = { background: string; layers: Layer[] };
 
-// 숫자나 가격이 잘린 채로 들어가지 않도록 긴 문구는 편집한 뒤 사용한다.
-export function promoHeadline(text: string) {
-  return text.trim().split(/\n|(?<=[.!?。])\s/).find((line) => line.trim() && !/^https?:\/\//i.test(line.trim()))?.trim() ?? "";
-}
-
 type Attachment = NonNullable<Content["images"]>[number];
 export function changeImages(c: Content, next: Attachment[]): Partial<Content> {
   const generated = next.some((item) => item.generated);

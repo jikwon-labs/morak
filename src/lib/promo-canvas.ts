@@ -3,14 +3,29 @@ import type { Illustration, Layer } from "./promo";
 
 type Context = CanvasRenderingContext2D;
 const tau = Math.PI * 2;
-const family = '"IBM Plex Sans KR", sans-serif';
+export const family = '"IBM Plex Sans KR", sans-serif';
 
-function ink(background: string) {
+function brightness(color: string) {
   const [r, g, b] = [1, 3, 5].map((i) => {
-    const x = parseInt(background.slice(i, i + 2), 16) / 255;
+    const x = parseInt(color.slice(i, i + 2), 16) / 255;
     return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
   });
-  return r * 0.2126 + g * 0.7152 + b * 0.0722 > 0.18 ? "#080b15" : "#ffffff";
+  return r * 0.2126 + g * 0.7152 + b * 0.0722;
+}
+export function contrast(a: string, b: string) {
+  const [low, high] = [brightness(a), brightness(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+}
+export const ink = (background: string) => (brightness(background) > 0.18 ? "#080b15" : "#ffffff");
+export const jpeg = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => canvas.toBlob(
+  (blob) => blob ? resolve(blob) : reject(Error()), "image/jpeg", 0.94,
+));
+export async function loadLogo(logo: string) {
+  if (!/^\/media\/[a-f0-9-]{36}$/.test(logo)) throw Error();
+  const img = new Image();
+  img.src = logo;
+  await img.decode();
+  return img;
 }
 
 function drawLayer(ctx: Context, layer: Layer) {
@@ -47,38 +62,6 @@ function drawLayer(ctx: Context, layer: Layer) {
   ctx.restore();
 }
 
-function landscape(ctx: Context, color: string) {
-  const sky = ctx.createLinearGradient(0, 0, 0, 540);
-  sky.addColorStop(0, "#fff4db");
-  sky.addColorStop(1, "#ffad82");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 1080, 540);
-  ctx.fillStyle = "#ff7341";
-  ctx.beginPath();
-  ctx.arc(745, 243, 172, 0, tau);
-  ctx.fill();
-  for (let i = 0; i < 5; i++) {
-    ctx.fillStyle = color;
-    ctx.globalAlpha = 0.38 + i * 0.15;
-    ctx.beginPath();
-    ctx.moveTo(0, 550);
-    for (let x = 0; x <= 1080; x += 3) {
-      ctx.lineTo(x, 210 + 67 * i + 76 * Math.sin(x / 212 + i * 1.07) + 20 * Math.cos(x / 97 + i));
-    }
-    ctx.lineTo(1080, 550);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = ink(color);
-  ctx.lineWidth = 4;
-  for (let i = 0; i < 4; i++) {
-    ctx.beginPath();
-    ctx.moveTo(0, 478 + i * 19);
-    ctx.bezierCurveTo(420, 608 + i * 19, 585, 260 + i * 19, 1080, 436 + i * 19);
-    ctx.stroke();
-  }
-}
-
 function title(ctx: Context, headline: string) {
   for (let font = 112; font >= 46; font -= 3) {
     ctx.font = "600 " + font + "px " + family;
@@ -90,7 +73,7 @@ function title(ctx: Context, headline: string) {
   throw new Error("headline");
 }
 
-export async function poster(input: { name: string; logo?: string; color: string; headline: string; art?: Illustration }) {
+export async function poster(input: { name: string; logo?: string; color: string; headline: string; art: Illustration }) {
   const { name, logo, color, headline, art } = input;
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
@@ -105,10 +88,7 @@ export async function poster(input: { name: string; logo?: string; color: string
   ctx.font = "600 45px " + family;
   ctx.fillText(name, logo ? 188 : 80, 119, logo ? 812 : 920);
   if (logo) {
-    if (!/^\/media\/[a-f0-9-]{36}$/.test(logo)) throw Error();
-    const img = new Image();
-    img.src = logo;
-    await img.decode();
+    const img = await loadLogo(logo);
     const ratio = 82 / Math.max(img.naturalWidth, img.naturalHeight);
     const w = img.naturalWidth * ratio, h = img.naturalHeight * ratio;
     ctx.drawImage(img, 121 - w / 2, 119 - h / 2, w, h);
@@ -121,12 +101,8 @@ export async function poster(input: { name: string; logo?: string; color: string
   ctx.beginPath();
   ctx.rect(0, 0, 1080, 540);
   ctx.clip();
-  if (art) {
-    ctx.fillStyle = art.background;
-    ctx.fillRect(0, 0, 1080, 540);
-    art.layers.forEach((layer) => drawLayer(ctx, layer));
-  } else landscape(ctx, color);
-  return new Promise<Blob>((resolve, reject) => canvas.toBlob(
-    (blob) => blob ? resolve(blob) : reject(Error()), "image/jpeg", 0.94,
-  ));
+  ctx.fillStyle = art.background;
+  ctx.fillRect(0, 0, 1080, 540);
+  art.layers.forEach((layer) => drawLayer(ctx, layer));
+  return jpeg(canvas);
 }

@@ -141,6 +141,10 @@
 
 79. **인스타그램은 통합 로그인으로 연결한다.** 새로 만든 Meta 앱은 인스타그램 로그인을 설정할 수 없다([전환 안내](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/migration-guide)). 통합 로그인은 페이스북 페이지 없이 연결하고, 2차 12번에서 본 릴스 음악도 나중에 붙일 수 있다. 해시태그 검색은 페이스북 로그인이 필요해 빠진다. 권한은 게시와 지표에 필요한 것만 요청하고 광고 권한은 뺀다. 메시지 권한은 Meta가 필수로 정해 뺄 수 없다. 한 번에 여러 계정을 고르면 어느 것을 쓸지 알 수 없으므로 연결하지 않는다. `docs/tech/operations.md`
 
+## 20차 (2027-01-02) 홍보 이미지를 카드뉴스로
+
+80. **‘홍보 이미지 만들기’는 공개된 카드뉴스 템플릿 `blueprint`를 고쳐 써서 본문을 여러 장으로 나눠 만든다.** 전에는 노을과 물결을 그린 한 장만 나왔는데 글 내용과 상관이 없고 어느 프로젝트에서나 같은 그림이었다. 직접 디자인하지 않고 이미 있는 것을 찾아 쓰기로 했다. 템플릿은 [instagram-card-news](https://github.com/junghwaYang/instagram-card-news)(MIT)에서 가져와 표지 바탕을 브랜드 색으로 칠하고, 긴 글은 글자를 줄여 넣는다. 본 사람 대비 참여율 중앙값은 여러 장 글이 6.9%, 한 장 이미지가 4.4%였다(벤더 글)([Buffer](https://buffer.com/resources/data-best-content-format-social-media/)). 팔로워가 적은 계정만 따로 본 수치는 없어 모락 계정에서 비교해야 한다. 삽화는 AI로 한 장을 만들 때만 그린다. `docs/tech/operations.md`
+
 ## 21차 (2027-01-02) AI가 읽는 화면
 
 81. **모든 화면은 그림을 보지 않고 이름, 역할, 상태만 읽어도 쓸 수 있게 만든다.** AI 브라우저는 화면 그림 대신 접근성 구조를 읽고 누를 곳을 정하기도 한다([Playwright MCP](https://github.com/microsoft/playwright-mcp)). 화면마다 탭 제목을 다르게 하고, 카드와 입력칸에 이름을 붙이고, 누를 수 없는 버튼은 이유를 알려 준다. 버튼 이름은 보이는 글자 그대로 두고, 어느 글의 버튼인지는 카드 이름으로 알린다. 브라우저 확인창(`confirm`, `prompt`)은 떠 있는 동안 페이지가 멈추므로 쓰지 않고 화면 안에서 확인받는다. 작업 결과는 알림이 사라진 뒤에도 읽을 수 있게 남긴다. `src/app/screens.test.tsx`가 모든 화면을 그려 검사한다.

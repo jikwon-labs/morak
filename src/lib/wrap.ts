@@ -17,6 +17,19 @@ export function wrapWords(text: string, width: number, measure: (line: string) =
   }
   return lines;
 }
+/** 줄 수는 그대로 두고 폭을 좁혀, 마지막 줄에 단어 하나만 남지 않게 길이를 고르게 맞춘다. */
+export function balanceWords(text: string, width: number, measure: (line: string) => number) {
+  const lines = wrapWords(text, width, measure);
+  if (lines.length < 2) return lines;
+  const longest = Math.max(...text.trim().split(/\s+/).map(measure));
+  let [low, high] = [Math.min(longest, width), width];
+  while (high - low > 1) {
+    const middle = (low + high) / 2;
+    if (wrapWords(text, middle, measure).length > lines.length) low = middle;
+    else high = middle;
+  }
+  return wrapWords(text, high, measure);
+}
 /** 정한 줄 수에 들어갈 때까지 글자 크기를 줄인다. */
 export function fitWords(text: string, width: number, rows: number, size: number, measure: (line: string, size: number) => number) {
   let lines = wrapWords(text, width, (line) => measure(line, size));
