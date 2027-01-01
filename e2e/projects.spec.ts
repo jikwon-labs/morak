@@ -415,6 +415,33 @@ test("여러 이미지의 순서와 설명은 임시저장과 초안 편집 뒤�
   await expect(page.getByRole("img", { name: "처음", exact: true })).toBeVisible();
 });
 
+test("먼저 보낸 임시저장이 늦게 끝나도 마지막 수정을 저장한 뒤에만 임시저장됨으로 알린다", async ({ page }) => {
+  await login(page);
+  await addProject(page, "임시저장 시험");
+  const id = new URL(page.url()).pathname.split("/").at(-1)!;
+  await page.goto(page.url() + "?view=write");
+  let sent = 0;
+  await page.route("**/*view=write*", async (route) => {
+    if (route.request().method() === "POST" && route.request().postData()?.includes("저장할 글")) {
+      sent++;
+      await new Promise((done) => setTimeout(done, 1000));
+    }
+    await route.continue();
+  });
+  const body = page.getByLabel("콘텐츠 내용");
+  await body.fill("저장할 글 처음");
+  await expect.poll(() => sent).toBe(1);
+  await body.fill("저장할 글 마지막");
+  await expect(page.getByText("임시저장됨")).toBeVisible();
+  const sql = postgres("postgresql://postgres:postgres@127.0.0.1:54322/postgres", { max: 1 });
+  try {
+    const [row] = await sql`select draft->>'text' as text from private.personal where brand=${id}`;
+    expect(row.text).toBe("저장할 글 마지막");
+  } finally {
+    await sql.end();
+  }
+});
+
 test("저장하기 전 본문과 이미지 순서를 채널별 미리보기에서 확인한다", async ({ page }, info) => {
   await login(page);
   await addProject(page, "미리보기 시험");

@@ -53,9 +53,11 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
     clearTimeout(timer.current);
     say("저장 중");
     timer.current = setTimeout(() => {
+      // 먼저 보낸 저장이 늦게 끝났을 때 그 뒤에 고친 내용까지 저장된 것처럼 알리지 않는다.
+      const report = (message: string) => latest.current === next && say(message);
       autosave(brand.id, next)
-        .then((ok) => say(ok ? "임시저장됨" : "저장 실패"))
-        .catch(() => say("저장 실패"));
+        .then((ok) => report(ok ? "임시저장됨" : "저장 실패"))
+        .catch(() => report("저장 실패"));
     }, 400);
   }
   const { channel, text, image, date, time } = c;
