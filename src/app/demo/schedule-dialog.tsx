@@ -31,7 +31,7 @@ export function ScheduleDialog({ focusId, onClose }: { focusId: string; onClose:
       <div className="p-4">
         <div className="flex items-center">
           <h2 id="schedule-title" className="mr-auto text-base font-semibold">예약된 콘텐츠</h2>
-          <button type="button" aria-label="닫기" onClick={() => ref.current?.close()} className={`${quietButton} border-transparent px-2`}>
+          <button type="button" aria-label="닫기" onClick={() => ref.current?.close()} className={`${quietButton} -mr-3 border-transparent px-2`}>
             <X aria-hidden className="size-4" />
           </button>
         </div>

@@ -19,7 +19,7 @@ export function InboxPage() {
       <Approvals />
       {brand.owner && (
         <details className={panel}>
-          <summary className="cursor-pointer">인스타그램 키워드 비공개 답장 · {s.rule ? "켜짐" : "꺼짐"}</summary>
+          <summary className="disclosure">인스타그램 키워드 비공개 답장 · {s.rule ? "켜짐" : "꺼짐"}</summary>
           {s.rule ? (
             <>
               <p>키워드 · {s.rule.keyword}</p>
@@ -97,8 +97,8 @@ export function InboxPage() {
                 {i.resolved ? "다시 열기" : "처리 완료"}
               </Action>
               {i.category === "질문" && (
-                <details>
-                  <summary className="cursor-pointer">질문을 메모리에 추가</summary>
+                <details className="open:basis-full">
+                  <summary className="disclosure">질문을 메모리에 추가</summary>
                   <Form op="메모리 저장" data={{ kind: "자주 묻는 질문", reason: i.kind }}>
                     <textarea name="text" className={field} required placeholder="개인정보를 뺀 질문을 적어 주세요." />
                   </Form>
@@ -200,7 +200,7 @@ function Approvals() {
   }
   return (
     <details className={panel}>
-      <summary className="cursor-pointer">스레드 답글 승인 대기열</summary>
+      <summary className="disclosure">스레드 답글 승인 대기열</summary>
       {!available.includes("threads") || !a || !a.scopes.includes("threads_manage_replies") ? (
         <p className={muted}>앱 키와 웹훅을 설정하고 답글 관리 권한으로 스레드를 연결해 주세요.</p>
       ) : !posts.length ? (

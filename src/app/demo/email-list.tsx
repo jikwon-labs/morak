@@ -25,7 +25,7 @@ export function EmailList({ label, button, emails, nameOf, onChange }: { label: 
                 email
               )}
             </span>
-            <button type="button" aria-label={`${email} 삭제`} onClick={() => onChange(emails.filter((other) => other !== email))} className={`${quietButton} ml-auto border-transparent px-2`}>
+            <button type="button" aria-label={`${email} 삭제`} onClick={() => onChange(emails.filter((other) => other !== email))} className={`${quietButton} -mr-3 ml-auto border-transparent px-2`}>
               <X aria-hidden className="size-4" />
             </button>
           </li>

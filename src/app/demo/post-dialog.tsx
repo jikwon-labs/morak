@@ -36,7 +36,7 @@ export function PostDialog({ post, today, onClose }: { post: DemoPost; today: st
             </p>
             {scheduled ? post.by && <p className="text-muted">{nameOf(post.by)}님이 예약</p> : <p className="text-muted">올린 사람 {nameOf(post.by)}</p>}
           </div>
-          <button type="button" aria-label="닫기" onClick={() => ref.current?.close()} className={`${quietButton} border-transparent px-2`}>
+          <button type="button" aria-label="닫기" onClick={() => ref.current?.close()} className={`${quietButton} -mt-2.5 -mr-3 border-transparent px-2 sm:-mt-1`}>
             <X aria-hidden className="size-4" />
           </button>
         </div>

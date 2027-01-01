@@ -56,7 +56,7 @@ export function AdsPanel() {
       {data?.ready && !brand.owner && !a && <p className={muted}>프로젝트 소유자가 광고 계정을 연결할 수 있습니다.</p>}
       {data?.ready && brand.owner && (
         <details open={!a}>
-          <summary className="cursor-pointer">{a ? "광고 계정 다시 연결" : "Facebook으로 광고 계정 연결"}</summary>
+          <summary className="disclosure">{a ? "광고 계정 다시 연결" : "Facebook으로 광고 계정 연결"}</summary>
           <form className="mt-3 space-y-2" onSubmit={submit("연결")}>
             <p className={muted}>인스타그램 연결과 별도로 Facebook에서 광고 조회·관리 권한을 허용하세요. 다시 연결하면 자동 정지가 꺼집니다.</p>
             <NumberField name="remote" label="광고 계정 번호" value={a?.remote} />
@@ -83,7 +83,7 @@ export function AdsPanel() {
               <p className={muted}>{r ? r.date + " 계정 기준 · 지출 " + r.spend.toLocaleString() + " " + a.currency +
                 " · 클릭 " + r.clicks + "회 · 구매 " + (r.purchases == null ? "자료 없음" : r.purchases + "건") : "오늘 성과 자료가 없습니다."}</p>
               {krw && <details>
-                <summary className="cursor-pointer">자동 정지 · {rule ? "켜짐" : "꺼짐"}</summary>
+                <summary className="disclosure">자동 정지 · {rule ? "켜짐" : "꺼짐"}</summary>
                 <p className={muted}>하루 지출 {rule?.budget ? rule.budget + "원" : "기준 없음"} · 구매당 비용 {rule?.cost ? rule.cost + "원" : "기준 없음"}</p>
                 {brand.owner && (
                   <form key={JSON.stringify(rule)} onSubmit={submit("규칙")} className="mt-2 space-y-2">
@@ -99,7 +99,7 @@ export function AdsPanel() {
           );
         })}
         {krw && brand.owner && data.ready && <details>
-          <summary className="cursor-pointer">인스타그램 추천 게시물로 광고 만들기</summary>
+          <summary className="disclosure">인스타그램 추천 게시물로 광고 만들기</summary>
           {!picks.length ? <p className={muted}>성과가 집계된 인스타그램 게시물이 없습니다.</p> :
             <form className="mt-3 space-y-2" onSubmit={submit("생성")}>
               <p className={muted}>기존 광고 세트의 타겟과 일 예산을 사용합니다. 게시물당 세트별 한 번만 만들 수 있습니다. 집행은 광고 관리자에서 직접 켜세요.</p>

@@ -27,7 +27,7 @@ export function AccountList({ connected = false }: { connected?: boolean }) {
                 <p className="font-medium text-ink">{channel}</p>
                 {on && (
                   <p className="flex items-center gap-1.5 text-muted">
-                    <Check aria-hidden className="size-4 text-ok" />
+                    <Check aria-hidden className="size-4 shrink-0 text-ok" />
                     {handle}
                   </p>
                 )}

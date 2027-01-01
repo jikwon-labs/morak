@@ -15,7 +15,7 @@ export function Milestones() {
       <p className={muted}>프로젝트의 추적 링크를 거쳐 같은 탭에서 발생한 이벤트를 한국 시간으로 집계합니다. 한 사람이 여러 번 포함될 수 있습니다.</p>
       {brand.owner && (
         <details className="space-y-3">
-          <summary className="cursor-pointer">목표 추가</summary>
+          <summary className="disclosure">목표 추가</summary>
           <Form op="목표 등록" button="목표 등록" reset>
             <div className="grid gap-3 sm:grid-cols-2">
               <label>집계 항목<select className={field} name="metric"><option>가입</option><option>방문</option></select></label>
@@ -47,7 +47,7 @@ export function Milestones() {
       ))}
       {list.length > active.length && (
         <details>
-          <summary className="cursor-pointer">지난 목표 {list.length - active.length}개</summary>
+          <summary className="disclosure">지난 목표 {list.length - active.length}개</summary>
           {list.filter((m) => !active.includes(m)).map((m) => (
             <p className={muted} key={m.id}>{m.start} ~ {m.end} · {m.metric} {m.target}건 목표 · {m.count ?? 0}건 · {m.status}</p>
           ))}

@@ -33,7 +33,7 @@ export function StrategyDrafts() {
       ) : <p className={muted}>AI 설정이 없어 기본 문구를 보여 드립니다. 내용을 고쳐서 사용하세요.</p>}
       {(!ai || !!result?.plans.length) && ["기능 이해", "대화 유도", "사이트 방문"].map((k, i) => (
         <details className={panel} key={k + (result?.plans[i]?.text ?? "")}>
-          <summary className="cursor-pointer">{k} 중심</summary>
+          <summary className="disclosure">{k} 중심</summary>
           {result?.plans[i] && <p className={muted}>근거 · {result.plans[i].reason}</p>}
           <Form op="전략 채택" data={{ kind: k, reason: result?.plans[i]?.reason ?? "" }} button="이 전략으로 설정">
             <textarea

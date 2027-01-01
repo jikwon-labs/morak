@@ -67,7 +67,7 @@ export function PageMaterials() {
             </article>
           ))}
           <details className="space-y-2" open={!page.changes.length}>
-            <summary className="cursor-pointer">페이지에서 찾은 문장 {page.lines.length}개</summary>
+            <summary className="disclosure">페이지에서 찾은 문장 {page.lines.length}개</summary>
             {page.lines.slice(0, limit).map(sentence)}
             {limit < page.lines.length && (
               <button className={quietButton} type="button" onClick={() => setLimit(limit + 20)}>문장 더 보기</button>

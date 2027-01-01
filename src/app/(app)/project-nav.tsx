@@ -135,9 +135,10 @@ function Sidebar({ project, sections, onPick }: { project: Project; sections: Na
                     className="flex min-h-11 items-center gap-2.5 rounded-lg px-2 transition-colors hover:bg-hover hover:text-ink aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-white md:min-h-8"
                   >
                     {Icon && <Icon aria-hidden className="size-4 shrink-0 opacity-75" />}
-                    {mark}
+                    {/* 아이콘보다 큰 표시도 아이콘 자리 가운데에 둬서 글자 시작 위치를 맞춘다. */}
+                    {mark && <span className="flex w-4 shrink-0 justify-center">{mark}</span>}
                     <span className="truncate">{label}</span>
-                    {status === "ok" && <span aria-hidden className="mr-1 ml-auto size-2 shrink-0 rounded-full bg-ok" />}
+                    {status === "ok" && <span aria-hidden className="mr-1.5 ml-auto size-2 shrink-0 rounded-full bg-ok" />}
                     {status === "error" && <span className="ml-auto shrink-0 text-xs text-danger">연결 끊김</span>}
                     {Boolean(count) && (
                       <span className="ml-auto shrink-0 rounded-full bg-ink px-1.5 text-xs font-semibold text-page tabular-nums">

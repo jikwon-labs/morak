@@ -142,8 +142,8 @@ export function Media({
         </>
       ) : (
         <fieldset disabled={!!active} className={row}>
-          <label className={quietButton + " cursor-pointer gap-2"}>
-            <ImagePlus size={15} />
+          <label className={quietButton + " cursor-pointer gap-1.5"}>
+            <ImagePlus aria-hidden className="size-4" />
             이미지 업로드
             <input
               type="file"
@@ -160,14 +160,14 @@ export function Media({
           {text !== undefined && (
             <button
               type="button"
-              className={quietButton + " gap-2 disabled:opacity-50"}
+              className={quietButton + " gap-1.5 disabled:opacity-50"}
               aria-expanded={card}
               onClick={() => {
                 if (!card) setHeadline(text.trim().split("\n")[0].slice(0, 72));
                 show(!card);
               }}
             >
-              <LayoutTemplate size={15} />
+              <LayoutTemplate aria-hidden className="size-4" />
               카드 이미지 만들기
             </button>
           )}

@@ -173,7 +173,7 @@ function CalendarPost({
       onClick={onOpen}
       className={`mt-1 block w-full rounded-md border p-2 text-left transition-colors hover:bg-hover lg:p-1.5 lg:text-xs lg:leading-snug aria-[current=true]:border-focus aria-[current=true]:bg-accent/25 ${scheduled ? "border-line-strong bg-raised" : "border-transparent bg-raised/50"}`}
     >
-      <span className="flex items-center gap-1.5 text-muted lg:gap-1">
+      <span className="flex flex-wrap items-center gap-1.5 text-muted lg:gap-1">
         <Icon
           aria-label={post.status ?? (scheduled ? "예약됨" : "게시됨")}
           className={`size-3.5 shrink-0 ${scheduled ? "" : "text-ok"}`}

@@ -270,7 +270,7 @@ function ReadPost({ post: current, status, onEdit, onApprove, onDrop, reason, on
                   이전 초안
                 </button>
               )}
-              <button type="button" onClick={() => setForm("remake")} className={`${quietButton} gap-1.5 border-transparent px-2`}>
+              <button type="button" onClick={() => setForm("remake")} className={`${quietButton} -mr-3 gap-1.5 border-transparent px-2`}>
                 <RefreshCw aria-hidden className="size-4" />
                 다시 만들기
               </button>

@@ -143,7 +143,7 @@ export function NotificationBell({ defaultOpen, id }: { defaultOpen?: boolean; i
         popoverTarget={id}
         onClick={ordered.reset}
         aria-label={unread ? `알림, 읽지 않음 ${unread}개` : "알림"}
-        className="relative ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink md:size-9"
+        className="relative ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink md:-mr-2 md:size-9"
       >
         <Bell aria-hidden className="size-4.5" />
         {unread > 0 && (

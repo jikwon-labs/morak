@@ -71,7 +71,7 @@ function BellMenu({ id }: { id: string }) {
   return (
     <>
       <button
-        className="relative ml-auto rounded-lg p-2.5 hover:bg-hover"
+        className="relative ml-auto rounded-lg p-2.5 hover:bg-hover md:-mr-2.5"
         aria-label={"알림 " + unread + "개"}
         popoverTarget={id}
         onClick={ordered.reset}

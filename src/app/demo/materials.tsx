@@ -88,7 +88,7 @@ export function Materials() {
             <div className="flex items-center gap-2 text-muted">
               <span className="font-medium text-body">{material.kind}</span>
               {material.when}
-              <button type="button" aria-label="소재 삭제" onClick={() => removeMaterial(material.id)} className={`${quietButton} ml-auto border-transparent px-2`}>
+              <button type="button" aria-label="소재 삭제" onClick={() => removeMaterial(material.id)} className={`${quietButton} -mr-3 ml-auto border-transparent px-2`}>
                 <X aria-hidden className="size-4" />
               </button>
             </div>

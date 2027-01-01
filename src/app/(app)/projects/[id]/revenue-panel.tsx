@@ -55,7 +55,7 @@ export function RevenuePanel() {
       )}
       {message && <p role="alert">{message}</p>}
       <details className={muted + " space-y-2"}>
-        <summary className="cursor-pointer">결제 서버 연결 방법</summary>
+        <summary className="disclosure">결제 서버 연결 방법</summary>
         <p>모락의 POST /api/revenue 주소로 JSON을 보내세요. 서명 키를 브라우저에 넣지 마세요.</p>
         <p>프로젝트 번호(brand) · {brand.id}</p>
         <p>link는 방문 주소의 utm_content이고 event는 결제나 환불마다 새로 만든 UUID입니다. 재전송할 때는 같은 번호를 쓰세요.</p>

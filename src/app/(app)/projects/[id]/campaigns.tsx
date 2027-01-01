@@ -37,7 +37,7 @@ export function Campaigns() {
       <p className={muted}>여기서 바꾼 상태와 수치는 광고 관리자에 반영되지 않습니다.</p>
       {brand.owner && (
         <details className={panel}>
-          <summary className="cursor-pointer">광고 계획 추가</summary>
+          <summary className="disclosure">광고 계획 추가</summary>
           <Form op="광고 계획" reset button="광고를 집행하지 않은 상태로 추가">
             <input className={field} name="text" placeholder="캠페인 이름" required />
             <label>

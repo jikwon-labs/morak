@@ -41,7 +41,7 @@ export function PublishPreview({ content, handle }: { content: Content; handle?:
     : <p className={muted}>본문을 입력하면 여기에 보입니다.</p>;
   return (
     <details>
-      <summary className="cursor-pointer text-muted">게시 미리보기</summary>
+      <summary className="disclosure text-muted">게시 미리보기</summary>
       <section aria-label={channel + " 게시 미리보기"} className="mt-2 max-w-md space-y-3 overflow-hidden rounded-lg border border-line bg-page p-3">
         <ChannelName channel={channel} />
         {threads ? (

@@ -113,7 +113,7 @@ export function Notes({ memory = false }: { memory?: boolean }) {
         ))}
       {!memory && brand.owner && (
         <details className={panel}>
-          <summary className="cursor-pointer">RSS · GitHub 릴리스 피드 {s.feeds.length}개</summary>
+          <summary className="disclosure">RSS · GitHub 릴리스 피드 {s.feeds.length}개</summary>
           <Form op="피드 추가" button="피드 추가" reset>
             <input
               className={field}
@@ -319,7 +319,7 @@ export function Config() {
       </section>
       {b.owner && (
         <details className={panel}>
-          <summary className="cursor-pointer text-danger">프로젝트 삭제</summary>
+          <summary className="disclosure text-danger">프로젝트 삭제</summary>
           <Form op="프로젝트 삭제" button="영구 삭제" danger>
             <p>예약과 게시 기록도 삭제됩니다. 되돌릴 수 없습니다. 확인을 위해 {b.name} 이름을 그대로 입력해 주세요.</p>
             <input name="name" className={field} required autoComplete="off" placeholder={b.name} />
@@ -397,7 +397,7 @@ export function Links() {
       <h1 className={title}>추적 링크</h1>
       <p className={muted}>게시물마다 다른 링크를 만들어 클릭 수를 집계합니다. 검색으로 다시 들어온 방문과 가입은 추적 링크별로 집계할 수 없습니다.</p>
       <details className={panel}>
-        <summary className="cursor-pointer">GA4를 사용하지 않는 사이트의 방문·가입 집계</summary>
+        <summary className="disclosure">GA4를 사용하지 않는 사이트의 방문·가입 집계</summary>
         <p>방문자 동의를 받은 뒤 사이트에 아래 스크립트를 넣으세요. 예시 코드의 서비스 주소를 모락 주소로 바꾸세요.</p>
         <code>{'<script src="https://서비스주소/track.js"></script>'}</code>
         <p>

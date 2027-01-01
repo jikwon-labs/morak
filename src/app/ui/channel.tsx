@@ -27,7 +27,8 @@ export function ChannelName({ channel }: { channel: Channel }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-body whitespace-nowrap">
       <ChannelMark channel={channel} />
-      {channel}
+      {/* 문장 안에 들어가도 표시가 아니라 글자끼리 밑선을 맞춘다. */}
+      <span className="self-baseline">{channel}</span>
     </span>
   );
 }

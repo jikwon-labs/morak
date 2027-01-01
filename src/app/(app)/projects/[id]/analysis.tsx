@@ -54,7 +54,7 @@ export function Connect({ provider }: { provider: Provider }) {
         <div className="space-y-2 text-sm">
           <p>서버 관리자에게 {names[provider]} 연결 설정을 요청해 주세요. 설정이 끝나면 이 화면을 새로고침하고 ‘연결하기’를 누르세요.</p>
           <details className={muted}>
-            <summary className="cursor-pointer">관리자용 설정 항목</summary>
+            <summary className="disclosure">관리자용 설정 항목</summary>
             <p className="mt-1 break-words">서버에서 APP_URL, TOKEN_KEY, {prefix}_CLIENT_ID, {prefix}_CLIENT_SECRET{provider === "instagram" && ", INSTAGRAM_CONFIG_ID"} 값을 확인해 주세요. 비밀 값은 이 화면에 입력하지 마세요.</p>
           </details>
           {(provider === "threads" || provider === "instagram") && (

@@ -11,7 +11,7 @@ function Quote({ quote, link }: { quote: string; link?: string }) {
   if (!quote) return null;
   return (
     <details className={muted}>
-      <summary className="cursor-pointer">인용한 원문</summary>
+      <summary className="disclosure">인용한 원문</summary>
       <blockquote className="mt-1 whitespace-pre-wrap break-words border-l-2 border-line-strong pl-2">{quote}</blockquote>
       {link && <a className="underline" href={link} target="_blank" rel="noreferrer">원문 열기</a>}
     </details>
@@ -87,7 +87,7 @@ export function Repurpose({ id }: { id: string }) {
   if (text.length < 200) return null;
   return (
     <details>
-      <summary className="cursor-pointer text-muted">긴 글 나누기</summary>
+      <summary className="disclosure text-muted">긴 글 나누기</summary>
       <div className="mt-2 space-y-3">
         <p className={muted}>{ai ? "핵심 내용을 골라 나누고, 근거가 된 원문을 함께 보여 줍니다."
           : "AI 연결 전에는 문단의 앞 문장을 그대로 옮깁니다."}</p>

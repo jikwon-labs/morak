@@ -35,7 +35,7 @@ export function MemoryPage() {
         <section key={kind} aria-label={kind} className="mt-8">
           <div className="flex items-center px-1">
             <h2 className="mr-auto font-medium">{kind}</h2>
-            <button type="button" aria-label={`${kind} 추가`} onClick={() => setAdding(adding === kind ? undefined : kind)} className={`${quietButton} gap-1 border-transparent px-2 text-muted`}>
+            <button type="button" aria-label={`${kind} 추가`} onClick={() => setAdding(adding === kind ? undefined : kind)} className={`${quietButton} -mr-3 gap-1 border-transparent px-2 text-muted`}>
               <Plus aria-hidden className="size-4" />
               추가
             </button>
@@ -88,10 +88,10 @@ export function MemoryPage() {
                           </button>
                         ))}
                     </div>
-                    <button type="button" aria-label={`${memory.text} 수정`} onClick={() => setEditingId(memory.id)} className={`${quietButton} border-transparent px-2`}>
+                    <button type="button" aria-label={`${memory.text} 수정`} onClick={() => setEditingId(memory.id)} className={`${quietButton} -mt-2.5 border-transparent px-2 sm:-mt-1`}>
                       <Pencil aria-hidden className="size-4" />
                     </button>
-                    <button type="button" aria-label={`${memory.text} 삭제`} onClick={() => save(demo.memories.filter((other) => other.id !== memory.id))} className={`${quietButton} border-transparent px-2`}>
+                    <button type="button" aria-label={`${memory.text} 삭제`} onClick={() => save(demo.memories.filter((other) => other.id !== memory.id))} className={`${quietButton} -mt-2.5 -mr-3 border-transparent px-2 sm:-mt-1`}>
                       <X aria-hidden className="size-4" />
                     </button>
                   </div>

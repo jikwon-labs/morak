@@ -118,7 +118,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
         )}
         {channel === "스레드" && (
           <details className="space-y-3">
-            <summary className="cursor-pointer text-muted">스레드 게시 옵션</summary>
+            <summary className="disclosure text-muted">스레드 게시 옵션</summary>
             <input
               className={field}
               maxLength={50}
@@ -167,7 +167,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
           </details>
         )}
         <details>
-          <summary className="cursor-pointer text-muted">유형 · 추적 링크</summary>
+          <summary className="disclosure text-muted">유형 · 추적 링크</summary>
           <input
             aria-label="유형"
             className={field + " my-2"}
@@ -281,7 +281,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
       </div>
       {!post && (
         <details>
-          <summary className="cursor-pointer text-muted">예약된 콘텐츠 보기</summary>
+          <summary className="disclosure text-muted">예약된 콘텐츠 보기</summary>
           <Calendar readonly />
         </details>
       )}
@@ -351,7 +351,7 @@ function LaunchInfo({ p }: { p: Post }) {
         </>
       )}
       <details>
-        <summary className="cursor-pointer text-muted">출시일 변경</summary>
+        <summary className="disclosure text-muted">출시일 변경</summary>
         <Form key={date} op="출시일 변경" data={{ id: p.id }} button="출시일 바꾸기">
           <p className={muted}>함께 만든 글의 게시일을 같은 간격으로 옮깁니다. 예약한 글은 초안으로 돌아갑니다.</p>
           <input type="date" name="date" aria-label="새 출시일" className={field} required min={dateOf(now)} defaultValue={date} />
@@ -385,13 +385,13 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
       ) : (
         <>
           <details className={muted}>
-            <summary className="cursor-pointer">만든 이유와 사용한 재료</summary>
+            <summary className="disclosure">만든 이유와 사용한 재료</summary>
             <p className="my-2">{p.why}</p>
             <p>{p.source}</p>
           </details>
           {brand.owner && (
             <details className={muted}>
-              <summary className="cursor-pointer">미리보기 공유 · {preview ? "공유 중" : "비공개"}</summary>
+              <summary className="disclosure">미리보기 공유 · {preview ? "공유 중" : "비공개"}</summary>
               <div className={row + " mt-2"}>
                 {preview ? (
                   <>
@@ -710,7 +710,7 @@ export function Past() {
             {stamp(p.published!)} · {name(p.author)}
           </p>
           <details>
-            <summary className="cursor-pointer">
+            <summary className="disclosure">
               성과 기록 {p.latest && " · 조회 " + p.latest.views + " · 답글 " + p.latest.replies}
             </summary>
             <Form op="수치 기록" data={{ id: p.id }}>
