@@ -8,6 +8,7 @@ import { Segment } from "@/app/ui/segment";
 import { ChannelName } from "@/app/ui/channel";
 import { quietButton } from "@/app/styles";
 import { channels, stamp, breakdown, kindLabel, dateOf, addDays, day, noExpiry, streak, type Provider, type Row } from "@/lib/studio";
+import { scopeText } from "@/lib/scopes";
 import { useSpace, Action, Form, panel, title, field, row, muted, sub } from "./shared";
 import { StrategyDrafts } from "./strategy-drafts";
 
@@ -69,10 +70,11 @@ export function Connect({ provider }: { provider: Provider }) {
               {pending ? "계정과 권한을 조회하고 있습니다." : report?.key === key && report.text}
             </p>
           )}
-          <p className={muted + " break-all"}>
-            기록된 토큰 만료 · {+new Date(a.expires) >= noExpiry ? "없음" : stamp(a.expires) + " (한국 시간)"}
+          <p className={muted + " break-words"}>
+            {/* 인스타그램 토큰만 자동으로 갱신하지 않는다(tokenFor). */}
+            인증 기간 · {provider !== "instagram" ? "자동 갱신" : +new Date(a.expires) >= noExpiry ? "기록된 만료일 없음" : stamp(a.expires) + "까지 (한국 시간)"}
             <br />
-            연결 당시 권한 기록 · {a.scopes || "확인하지 못함"}
+            연결 당시 권한 기록 · {scopeText(a.scopes.split(/[,\s]+/).filter(Boolean)) || "확인하지 못함"}
           </p>
           {a.problem && <p className="text-danger">{a.problem}</p>}
         </>
@@ -403,7 +405,8 @@ export function Insight() {
         );
       })}
       <p className={muted}>
-        집계가 끝난 뒤 결과를 판단합니다(순차 검정 연구, F22). 반응이 좋았던 유형과 새 유형을 섞어서 시험합니다(S28). 70:30은 처음 시험할 때 쓰는 비율입니다.
+        {/* 근거는 docs/product/experiment-loop.md 에 있다(F22, S28). */}
+        결과는 집계가 끝난 뒤에 판단합니다. 처음에는 반응이 좋았던 유형과 새 유형을 7 대 3 정도로 섞어서 시험합니다.
       </p>
       <Action op="일주일 초안" primary>
         후속 콘텐츠 만들기

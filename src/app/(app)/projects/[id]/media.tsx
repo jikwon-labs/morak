@@ -256,7 +256,7 @@ export function PostMedia({ content, update, uploading, onBusy }: {
     });
     try {
       const start = await submit({ step: "start", bytes: file.size });
-      if (start.status === 503) return say("동영상을 올리려면 서버의 저장소 키와 비공개 버킷을 설정해 주세요.");
+      if (start.status === 503) return say("지금은 동영상을 올릴 수 없습니다. 이미지를 올려 주세요.");
       if (!start.ok) return say("프로젝트 권한과 변경 내용을 확인하고 다시 시도해 주세요.");
       const { video, url, key } = await start.json();
       const put = await fetch(url, {
@@ -319,7 +319,6 @@ export function PostMedia({ content, update, uploading, onBusy }: {
       {images.length < maxImages && (
         <PromoImage text={content.text} onBusy={onBusy} append={(item) => change([...images, item])} />
       )}
-      {!displayed.length && !videoReady && <p className={muted}>동영상과 릴스를 올리려면 서버에 비공개 저장소 키를 설정해 주세요.</p>}
       {!displayed.length && videoReady && (
         <label className={quietButton + " cursor-pointer"}>
           {content.channel === "인스타그램" ? "릴스 업로드" : "동영상 업로드"}
@@ -330,7 +329,7 @@ export function PostMedia({ content, update, uploading, onBusy }: {
           }} />
         </label>
       )}
-      <p className={muted}>이미지 최대 20장{!images.length && " 또는 MP4 한 개(3~300초, 50MB 이하)"}</p>
+      <p className={muted}>이미지 최대 20장{!images.length && (videoReady ? " 또는 MP4 한 개(3~300초, 50MB 이하)" : " · 동영상과 릴스는 아직 올릴 수 없습니다.")}</p>
       {message && <p role="status">{message}</p>}
     </fieldset>
   );

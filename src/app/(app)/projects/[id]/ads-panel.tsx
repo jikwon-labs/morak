@@ -52,7 +52,7 @@ export function AdsPanel() {
       {connectError && <p role="alert">광고 계정 번호와 Facebook의 광고 권한을 확인한 뒤 다시 연결해 주세요.</p>}
       {message && <p role="status">{message}</p>}
       {!data && !message && <p className={muted}>광고 설정을 확인하고 있습니다.</p>}
-      {data && !data.ready && <p className={muted}>광고 계정을 연결하려면 서버에 광고 앱 키와 토큰 암호화 키를 설정해 주세요.</p>}
+      {data && !data.ready && <p className={muted}>지금은 광고 계정을 연결할 수 없습니다. 서버 관리자에게 광고 연결 설정을 요청해 주세요.</p>}
       {data?.ready && !brand.owner && !a && <p className={muted}>프로젝트 소유자가 광고 계정을 연결할 수 있습니다.</p>}
       {data?.ready && brand.owner && (
         <details open={!a}>

@@ -306,7 +306,8 @@ async function plan(b: Brand, s: Studio, accounts: Connection[], now: number, ai
   const dayIndex = weekday(today);
   if (s.lastDay !== today) {
     const begin = Date.parse(month + "-01T00:00:00+09:00");
-    if (today.endsWith("-01") || today.endsWith("-03")) {
+    // 이번 달에 만든 프로젝트에는 지난달 기록이 없다.
+    if ((today.endsWith("-01") || today.endsWith("-03")) && (b.createdDate ?? "") < month) {
       const previous = new Date(begin + day);
       previous.setUTCMonth(previous.getUTCMonth() - 1);
       const reportKind = addDays(month + "-01", -1).slice(0, 7) + " 월간 리포트";

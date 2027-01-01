@@ -1,6 +1,7 @@
 import { afterEach, test, expect, vi } from "vitest";
 import { Readable } from "node:stream";
 import { diagnose, threadsReport } from "./account-health";
+import { scopeText } from "./scopes";
 import { seal, social, type Connection } from "./providers";
 import { parseAges } from "./follower-ages";
 
@@ -80,12 +81,17 @@ test("스레드는 토큰 검사 결과의 현재 권한만 비교하고 요청�
     return response;
   });
   const report = await diagnose(connected("threads"));
-  expect(report).toContain("빠진 권한 threads_content_publish, threads_manage_insights");
+  expect(report).toContain("빠진 권한 글 올리기, 인사이트 보기");
+  expect(report).toMatch(/인증 기간 2033-05-18 .*까지, 자동 갱신/);
   expect(report).not.toContain("sensitive");
   expect(threadsReport({ data }, "123", ["threads_basic"])).toContain("권한이 모두");
   expect(threadsReport({ data }, "456", [])).toContain("다릅니다");
-  expect(threadsReport({ data: { is_valid: false } }, "123", [])).toContain("유효하지");
-  expect(threadsReport({ data: { ...data, expires_at: 1 } }, "123", [])).toContain("유효하지");
+  expect(threadsReport({ data: { is_valid: false } }, "123", [])).toContain("끊겼습니다");
+  expect(threadsReport({ data: { ...data, expires_at: 1 } }, "123", [])).toContain("끊겼습니다");
+});
+test("권한은 쉬운 말로 바꾸고 모르는 이름은 개수만 알린다", () => {
+  expect(scopeText(["instagram_basic", "new_scope"])).toBe("프로필과 게시물 보기, 그 밖의 권한 1개");
+  expect(scopeText([])).toBe("");
 });
 test("인스타그램은 읽기 요청만 하고 게시 권한과 인사이트를 구분한다", async () => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [{ id: "123", username: "test" }] }))

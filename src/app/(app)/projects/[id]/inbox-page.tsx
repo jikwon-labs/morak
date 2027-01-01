@@ -36,7 +36,7 @@ export function InboxPage() {
               </label>
             </Form>
           ) : (
-            <p>웹훅을 설정하고 메시지 권한을 허용해야 사용할 수 있습니다.</p>
+            <p>댓글과 메시지 권한을 허용한 인스타그램 계정이 있어야 사용할 수 있습니다.</p>
           )}
         </details>
       )}
@@ -202,7 +202,7 @@ function Approvals() {
     <details className={panel}>
       <summary className="disclosure">스레드 답글 승인 대기열</summary>
       {!available.includes("threads") || !a || !a.scopes.includes("threads_manage_replies") ? (
-        <p className={muted}>앱 키와 웹훅을 설정하고 답글 관리 권한으로 스레드를 연결해 주세요.</p>
+        <p className={muted}>답글 관리 권한을 허용한 스레드 계정이 있어야 사용할 수 있습니다.</p>
       ) : !posts.length ? (
         <p className={muted}>현재 계정으로 모락에서 게시한 스레드 글이 없습니다.</p>
       ) : (

@@ -238,7 +238,7 @@ export function StudioApp(props: Props) {
               {s.paused && <p className="text-warn">전체 예약 게시가 일시정지됐습니다.</p>}
               {props.connectError && (
                 <p role="alert" className="text-danger">
-                  계정을 연결하지 못했습니다. 연동 권한과 연결 설정(콜백 주소)을 확인해 주세요.
+                  계정을 연결하지 못했습니다. 권한을 모두 허용했는지 확인하고 다시 연결해 주세요.
                   {page === "instagram" && " 인스타그램은 Meta 창에서 프로페셔널 계정을 하나만 선택해 주세요."}
                 </p>
               )}

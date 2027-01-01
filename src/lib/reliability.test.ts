@@ -66,6 +66,23 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("예약과 생성 작업", () 
     await pool?.end();
   });
 
+  test("이번 달에 만든 프로젝트에는 지난달 리포트를 만들지 않는다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2027-03-01T09:00:00+09:00") });
+    try {
+      for (const [created, kinds] of [["2027-03-01T00:30:00+09:00", []], ["2027-02-28T23:30:00+09:00", ["2027-02 월간 리포트"]]] as const) {
+        await db()`update public.brand set created_at=${created} where id=${id}`;
+        await write(id, { ...state, setup: 0 });
+        await runProject(id);
+        const { s } = await read(id);
+        expect(s.lastDay).toBe("2027-03-01");
+        expect(s.reports.map((r) => r.kind)).toEqual(kinds);
+        expect(s.notices.filter((n) => n.text.includes("지난달 리포트"))).toHaveLength(kinds.length);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("예약 후 행사 시각이 지나면 지연된 워커가 외부로 보내지 않는다", async () => {
     const text = "2020년 1월 1일 오후 4시 모임입니다. 댓글로 신청해 주세요.";
     state.posts.push({ ...post(), text, source: text, event: { date: "2020-01-01", time: "16:00" } });

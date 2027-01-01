@@ -334,7 +334,7 @@ function Preview({ p, stable = false }: { p: Post; stable?: boolean }) {
           {kindLabel(p.kind)} · {p.date} {p.time}
         </span>
       </div>
-      {!isChain(p) && <p tabIndex={stable ? 0 : undefined} className={`whitespace-pre-wrap text-base leading-relaxed text-ink ${stable && !p.parts ? "h-[8lh] overflow-y-auto" : ""}`}>{p.text}</p>}
+      {!isChain(p) && <p tabIndex={stable ? 0 : undefined} className={`whitespace-pre-wrap text-base leading-relaxed text-ink ${stable && !p.parts ? "max-h-[8lh] overflow-y-auto" : ""}`}>{p.text}</p>}
       {p.parts && <PartsView channel={p.channel} parts={p.parts} link={p.link} />}
       <FirstReply p={p} />
       {p.channel === "스레드" && p.thread && (
@@ -444,7 +444,7 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
               </p>
             ))}
           {p.launch && <LaunchInfo p={p} />}
-          <div className="h-[2lh] overflow-y-auto">{p.tone && <p>요청한 느낌 · {p.tone}</p>}</div>
+          {p.tone && <p>요청한 느낌 · {p.tone}</p>}
           {check && <p className="text-warn">{check}</p>}
           {p.event && p.image && <p className={muted}>이미지에 적힌 일정은 자동으로 바뀌지 않습니다. 게시 전에 확인해 주세요.</p>}
           {isChain(p) ? <p className={muted}>{chainNotice}</p> : !accounts.some((a) => a.provider === providerOf(p.channel) && !a.problem) && (
