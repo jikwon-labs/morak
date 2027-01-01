@@ -67,10 +67,11 @@ const plan = z.object({
   perDay: z.number().int().min(1).max(3),
 });
 const cadence = z.object({ channels: z.object({ 스레드: plan, 인스타그램: plan }), draftDay: z.enum(WEEKDAYS) });
+/** 다시 쓰는 이미지는 지울 날을 처음부터 세도록 기록을 비운다. 프로젝트를 잠근 뒤에 부른다. */
 async function verifyImage(sql: Tx, id: string, url: string) {
   if (url)
     ensure(
-      (await sql`select 1 from private.asset where brand=${id} and id=${url.slice(7)}`).length,
+      (await sql`update private.asset set unused=null where brand=${id} and id=${url.slice(7)} returning id`).length,
       "이미지를 다시 등록해 주세요.",
     );
 }
@@ -90,7 +91,8 @@ async function verifyMedia(sql: Tx, id: string, c: Content) {
 export async function autosave(id: string, data: Content) {
   const { userId } = await requireUser();
   return db().begin(async (sql) => {
-    if (!(await access(sql, z.uuid().parse(id), userId))) return false;
+    // 이미지를 확인하고 저장하는 사이에 안 쓰는 이미지로 지워지지 않게 잠근다.
+    if (!(await access(sql, z.uuid().parse(id), userId, true))) return false;
     const c = content.parse(data);
     await verifyMedia(sql, id, c);
     await sql`insert into private.personal(brand,person,draft) values(${id},${userId},${JSON.stringify(c)}::text::jsonb) on conflict(brand,person) do update set draft=excluded.draft`;

@@ -25,6 +25,7 @@ import { aiIdle, type Idle } from "./ai-idle";
 import { generate, note, observation, report } from "./planner";
 import { WEEKDAYS } from "./cadence";
 import { syncAds } from "./ads-worker";
+import { cleanAssets } from "./assets";
 import { checkMilestones } from "./milestones";
 import { refreshPage } from "./page-materials";
 import { readFeed } from "./feeds";
@@ -458,6 +459,8 @@ async function refresh(id: string) {
     }
     if (dirty) await save(sql, id, target);
   });
+  // 동기화 시각을 저장한 뒤에 한다. 여기서 실패해도 다음 실행에서 동기화를 되풀이하지 않는다.
+  if (hourly) await cleanAssets(id);
 }
 async function sendMail(id: string) {
   if (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM) return;

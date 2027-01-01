@@ -1,11 +1,11 @@
 import { expect, test, vi } from "vitest";
-import { change } from "../app/(app)/projects/[id]/actions";
+import { autosave, change } from "../app/(app)/projects/[id]/actions";
 import { pageMaterials } from "../app/(app)/projects/[id]/quality-actions";
 import { generateText } from "./ai-text";
 import { db, studio } from "./db";
 import { readPublicText } from "./feeds";
 import { checkFacts } from "./product-facts";
-import { addDays, dateOf, initial, type Brand } from "./studio";
+import { addDays, dateOf, emptyContent, initial, type Brand } from "./studio";
 import { recordPage } from "./page-changes";
 import { keepsFacts } from "./rewrite-check";
 import { requireUser } from "./supabase/server";
@@ -97,6 +97,16 @@ test.runIf(process.env.TEST_LOCAL_DB === "1")(
       expect(saved.posts.slice(1)).toEqual(bundle);
       expect(saved.posts[0]).toMatchObject({ id: copy.id, text, goal: "가입", noteId: notes[0].id, source: current });
       expect(checkFacts(saved.posts[0].text, brand, saved)[0].status).toBe("자료와 일치");
+      // 지울 예정이던 이미지도 다시 붙이면 기록을 비운다.
+      for (const save of [
+        (image: string) => autosave(brand.id, { ...emptyContent(date), image }),
+        (image: string) => submit("초안 저장", { id: copy.id, content: JSON.stringify({ ...copy, text, image }) }),
+      ]) {
+        const [asset] = await sql`insert into private.asset(brand,mime,body,unused)
+          values(${brand.id},'image/jpeg','',now()-interval '6 days') returning id`;
+        await save("/media/" + asset.id);
+        expect(await sql`select unused from private.asset where id=${asset.id}`).toMatchObject([{ unused: null }]);
+      }
       await submit("예약", { id: copy.id, content: JSON.stringify(saved.posts[0]) });
       expect((await state()).s.posts[0].status).toBe("예약");
       await submit("출시일 변경", { id: original.id, date: addDays(date, 2) });

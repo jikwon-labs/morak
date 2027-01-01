@@ -329,6 +329,55 @@ describe.runIf(process.env.TEST_LOCAL_DB === "1")("예약과 생성 작업", () 
     expect(s.posts[1].latest?.views).toBe(53);
   });
 
+  test("쓰지 않는 것을 확인한 지 일주일이 지난 이미지만 지운다", async () => {
+    const add = async (name: string, days: number | null, brand = id) => {
+      const [row] = await db()`insert into private.asset(brand,mime,body,created,unused)
+        values(${brand},'image/jpeg',${Buffer.from(name)},now()-interval '60 days',now()-make_interval(days=>${days}::int)) returning id`;
+      return "/media/" + row.id;
+    };
+    const left = async (marked = false) => (await db()`select convert_from(body,'UTF8') as name from private.asset
+      where brand in (select id from public.brand where workspace_id=${workspace}) and (not ${marked} or unused is not null)`).map((row) => row.name).sort();
+    const [other] = await db()`insert into public.brand(workspace_id,name,features) values(${workspace},'다른 시험','서비스') returning id`;
+    const used: Record<string, string> = {};
+    for (const name of ["글", "글 둘째 장", "제외한 글", "소재", "로고", "작성 중", "미리보기"]) used[name] = await add(name, 30);
+    await add("버림", 8);
+    await add("며칠 전에 뺌", 6);
+    await add("오래됐지만 처음 확인", null);
+    await add("다른 프로젝트", 30, other.id);
+    const shot = (image: string) => ({ image, alt: "" });
+    const date = dateOf(Date.now() + day * 3);
+    await write(id, { ...state, logo: used["로고"],
+      posts: [
+        { ...post(), date, image: used["글"], images: [shot(used["글"]), shot(used["글 둘째 장"])] },
+        { ...post(), status: "제외", image: used["제외한 글"] },
+      ],
+      notes: [{ id: crypto.randomUUID(), kind: "기능", text: "소재", image: used["소재"], reason: "", author: user, at: new Date().toISOString() }],
+    });
+    await db()`insert into private.personal(brand,person,draft) values(${id},${user},${JSON.stringify(shot(used["작성 중"]))}::text::jsonb)`;
+    await db()`insert into private.preview(brand,post,body,media)
+      values(${id},${crypto.randomUUID()},'글',${JSON.stringify({ images: [shot(used["미리보기"])] })}::text::jsonb)`;
+
+    await runProject(id);
+    const kept = [...Object.keys(used), "며칠 전에 뺌", "오래됐지만 처음 확인", "다른 프로젝트"].sort();
+    expect(await left()).toEqual(kept);
+    expect(await left(true)).toEqual(["다른 프로젝트", "며칠 전에 뺌", "오래됐지만 처음 확인"]);
+
+    // 뺀 이미지는 다음 확인 때부터 일주일을 센다. 확인은 한 시간에 한 번만 한다.
+    await write(id, { ...(await read(id)).s, logo: undefined });
+    await runProject(id);
+    expect(await left(true)).not.toContain("로고");
+    const check = async () => {
+      await write(id, { ...(await read(id)).s, lastSync: undefined });
+      await runProject(id);
+    };
+    await check();
+    expect(await left()).toEqual(kept);
+    expect(await left(true)).toContain("로고");
+    await db()`update private.asset set unused=unused-interval '8 days' where id=${used["로고"].slice(7)}`;
+    await check();
+    expect(await left()).toEqual(kept.filter((name) => name !== "로고"));
+  });
+
   test("기존 프로젝트의 작업 일정을 채워도 이미 저장한 설정은 유지한다", async () => {
     const migration = readFileSync(
       new URL("../../supabase/migrations/20261222091500_existing_studios.sql", import.meta.url),
