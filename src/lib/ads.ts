@@ -1,8 +1,8 @@
 import "server-only";
-import { get as httpsGet } from "node:https";
 import { z } from "zod";
 import { api, get, open, ApiError } from "./providers";
 import { ensure } from "./input";
+import { secretGet } from "./secret-get";
 
 const graph = "https://graph.facebook.com/v27.0/";
 export const numericId = z.string().regex(/^[1-9]\d{0,29}$/);
@@ -39,30 +39,9 @@ export function loginUrl(state: string) {
   return "https://www.facebook.com/v27.0/dialog/oauth?" +
     new URLSearchParams({ ...app(), state, scope: "ads_read,ads_management", response_type: "code" });
 }
-// 토큰 교환용 GET 주소에는 비밀 값이 포함돼 Next.js fetch 로그를 거치지 않는다.
-function exchangeToken(params: Record<string, string>) {
-  const url = graph + "oauth/access_token?" + new URLSearchParams(params);
-  return new Promise<{ access_token: string; expires_in?: number }>((resolve, reject) => {
-    const fail = () => reject(new Error("광고 계정 인증 실패"));
-    const req = httpsGet(url, { signal: AbortSignal.timeout(12000) }, (res) => {
-      let body = "";
-      res.setEncoding("utf8");
-      res.on("error", fail);
-      res.on("data", (chunk) => {
-        body += chunk;
-        if (body.length > 65536) res.destroy(new Error());
-      });
-      res.on("end", () => {
-        try {
-          if (res.statusCode !== 200) return fail();
-          resolve(z.object({ access_token: z.string().min(1), expires_in: z.int().positive().optional() }).parse(JSON.parse(body)));
-        } catch {
-          fail();
-        }
-      });
-    });
-    req.on("error", fail);
-  });
+async function exchangeToken(params: Record<string, string>) {
+  return z.object({ access_token: z.string().min(1), expires_in: z.int().positive().optional() })
+    .parse(await secretGet(graph + "oauth/access_token?" + new URLSearchParams(params)));
 }
 export async function exchangeAds(code: string, remote: string) {
   const { client_id, redirect_uri } = app();

@@ -26,7 +26,7 @@ export function InboxPage() {
               <p>{s.rule.message}</p>
               <Action op="답장 중지" danger />
             </>
-          ) : accounts.some((a) => a.provider === "instagram" && a.scopes.includes("instagram_business_manage_messages")) ? (
+          ) : accounts.some((a) => a.provider === "instagram" && a.scopes.includes("instagram_manage_comments") && a.scopes.includes("instagram_manage_messages")) ? (
             <Form op="비공개 답장 승인" button="문구 승인하고 켜기">
               <p>설정 후 새로 달린 댓글이 키워드와 정확히 일치할 때만 한 번 보냅니다. 수신거부한 계정에는 보내지 않습니다.</p>
               <input className={field} name="kind" placeholder="예: 가이드 요청" maxLength={60} required />

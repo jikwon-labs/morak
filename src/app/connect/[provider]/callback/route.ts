@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: RouteContext<"/connect/[
       if (!(await access(sql, id, userId, true))?.owner) throw Error();
       const { s } = await studio(sql, id);
       onboard = s.setup === 3;
-      await sql`insert into private.connection(brand,provider,remote,handle,secret,expires,scopes) values(${id},${p},${result.remote},${result.handle},${seal(result.tokens, id + p)},${new Date(Date.now() + result.seconds * 1000)},${result.scopes}) on conflict(brand,provider) do update set remote=excluded.remote,handle=excluded.handle,secret=excluded.secret,expires=excluded.expires,scopes=excluded.scopes,problem=null`;
+      await sql`insert into private.connection(brand,provider,remote,handle,secret,expires,scopes) values(${id},${p},${result.remote},${result.handle},${seal(result.tokens, id + p)},${result.expires},${result.scopes}) on conflict(brand,provider) do update set remote=excluded.remote,handle=excluded.handle,secret=excluded.secret,expires=excluded.expires,scopes=excluded.scopes,problem=null`;
       s.lastSync = undefined;
       delete s.dashboard[p];
       delete s.ages?.[p];

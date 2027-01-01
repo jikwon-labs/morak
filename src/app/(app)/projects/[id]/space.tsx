@@ -239,6 +239,7 @@ export function StudioApp(props: Props) {
               {props.connectError && (
                 <p role="alert" className="text-danger">
                   계정을 연결하지 못했습니다. 연동 권한과 연결 설정(콜백 주소)을 확인해 주세요.
+                  {page === "instagram" && " 인스타그램은 Meta 창에서 프로페셔널 계정을 하나만 선택해 주세요."}
                 </p>
               )}
               {views[page]}

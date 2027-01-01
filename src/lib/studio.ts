@@ -199,6 +199,8 @@ export function notify(
   s.notices = [notice, ...s.notices.filter((n) => n.id !== id)].slice(0, 150);
 }
 export const day = 86400000;
+// 만료되지 않는 토큰의 기록값
+export const noExpiry = Date.UTC(9999, 0, 1);
 export const kst = (time: number | string = Date.now()) =>
   new Date(+new Date(time) + 9 * 3600000).toISOString().slice(0, 16);
 export const dateOf = (time?: number | string) => kst(time).slice(0, 10);

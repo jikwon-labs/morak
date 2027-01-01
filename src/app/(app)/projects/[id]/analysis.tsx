@@ -7,7 +7,7 @@ import { LineChart } from "@/app/ui/line-chart";
 import { Segment } from "@/app/ui/segment";
 import { ChannelName } from "@/app/ui/channel";
 import { quietButton } from "@/app/styles";
-import { channels, stamp, breakdown, kindLabel, dateOf, addDays, day, streak, type Provider, type Row } from "@/lib/studio";
+import { channels, stamp, breakdown, kindLabel, dateOf, addDays, day, noExpiry, streak, type Provider, type Row } from "@/lib/studio";
 import { useSpace, Action, Form, panel, title, field, row, muted, sub } from "./shared";
 import { StrategyDrafts } from "./strategy-drafts";
 
@@ -55,7 +55,7 @@ export function Connect({ provider }: { provider: Provider }) {
           <p>서버 관리자에게 {names[provider]} 연결 설정을 요청해 주세요. 설정이 끝나면 이 화면을 새로고침하고 ‘연결하기’를 누르세요.</p>
           <details className={muted}>
             <summary className="cursor-pointer">관리자용 설정 항목</summary>
-            <p className="mt-1 break-words">서버에서 APP_URL, TOKEN_KEY, {prefix}_CLIENT_ID, {prefix}_CLIENT_SECRET을 확인해 주세요. 비밀 값은 이 화면에 입력하지 마세요.</p>
+            <p className="mt-1 break-words">서버에서 APP_URL, TOKEN_KEY, {prefix}_CLIENT_ID, {prefix}_CLIENT_SECRET{provider === "instagram" && ", INSTAGRAM_CONFIG_ID"} 값을 확인해 주세요. 비밀 값은 이 화면에 입력하지 마세요.</p>
           </details>
           {(provider === "threads" || provider === "instagram") && (
             <p>연결 전에도 초안을 쓸 수 있습니다. 연결 후에는 <Link href="?view=calendar" className="text-focus underline">캘린더</Link>에서 저장해 둔 일정을 다시 승인해 주세요.</p>
@@ -70,9 +70,9 @@ export function Connect({ provider }: { provider: Provider }) {
             </p>
           )}
           <p className={muted + " break-all"}>
-            기록된 토큰 만료 · {stamp(a.expires)} (한국 시간)
+            기록된 토큰 만료 · {+new Date(a.expires) >= noExpiry ? "없음" : stamp(a.expires) + " (한국 시간)"}
             <br />
-            연결 당시 권한 기록 · {a.scopes}
+            연결 당시 권한 기록 · {a.scopes || "확인하지 못함"}
           </p>
           {a.problem && <p className="text-danger">{a.problem}</p>}
         </>

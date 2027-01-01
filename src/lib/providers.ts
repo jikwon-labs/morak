@@ -1,24 +1,27 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { z } from "zod";
 import { db } from "./db";
-import { type Provider, type Row, type Post, type Metrics, dateOf, day } from "./studio";
+import { type Provider, type Row, type Post, type Metrics, dateOf, day, noExpiry } from "./studio";
 import { parseAges, type FollowerAges } from "./follower-ages";
 import { fitsImage } from "./media-format";
 import { checkMedia } from "./post-check";
 import { signedVideo } from "./video";
 import { publicMedia } from "./media";
+import { secretGet } from "./secret-get";
 
 export const isGoogle = (p: Provider) => p === "ga4" || p === "gsc";
 const perms = {
   threads: "threads_basic,threads_content_publish,threads_manage_insights",
-  instagram: "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights",
+  instagram: "instagram_basic,instagram_content_publish,instagram_manage_insights",
   ga4: "https://www.googleapis.com/auth/analytics.readonly",
   gsc: "https://www.googleapis.com/auth/webmasters.readonly",
 };
 export function config(p: Provider) {
   const key = isGoogle(p) ? "GOOGLE" : p.toUpperCase();
   const instagram = p === "instagram";
-  const base = instagram ? "https://graph.instagram.com" : "https://graph.threads.com";
+  const base = instagram ? "https://graph.facebook.com" : "https://graph.threads.com";
+  const api = base + (instagram ? "/" + (process.env.INSTAGRAM_VERSION || "v27.0") : "/v1.0");
   return {
     client_id: process.env[key + "_CLIENT_ID"]!,
     client_secret: process.env[key + "_CLIENT_SECRET"]!,
@@ -28,30 +31,36 @@ export function config(p: Provider) {
       (p === "threads" && process.env.THREADS_EXTRAS === "1" ? ",threads_share_to_instagram,threads_keyword_search" : "") +
       (process.env.WEBHOOK_VERIFY_TOKEN && !isGoogle(p)
         ? instagram
-          ? ",instagram_business_manage_comments,instagram_business_manage_messages"
+          ? ",instagram_manage_comments,instagram_manage_messages"
           : ",threads_read_replies,threads_manage_replies,threads_manage_mentions"
         : ""),
     base,
-    api: base + (instagram ? "/" + (process.env.INSTAGRAM_VERSION || "v25.0") : "/v1.0"),
+    api,
     auth: isGoogle(p)
       ? "https://accounts.google.com/o/oauth2/v2/auth"
       : instagram
-        ? "https://www.instagram.com/oauth/authorize"
+        ? "https://www.facebook.com/dialog/oauth"
         : "https://threads.com/oauth/authorize",
     token: isGoogle(p)
       ? "https://oauth2.googleapis.com/token"
       : instagram
-        ? "https://api.instagram.com/oauth/access_token"
+        ? api + "/oauth/access_token"
         : base + "/oauth/access_token",
   };
 }
 export function available(p: Provider) {
   const c = config(p);
-  return !!(process.env.APP_URL && c.client_id && c.client_secret && /^[a-f0-9]{64}$/i.test(process.env.TOKEN_KEY ?? ""));
+  return !!(process.env.APP_URL && c.client_id && c.client_secret && /^[a-f0-9]{64}$/i.test(process.env.TOKEN_KEY ?? "") &&
+    (p !== "instagram" || process.env.INSTAGRAM_CONFIG_ID));
 }
 export function authorize(p: Provider, state: string) {
   const { auth, client_id, redirect_uri, scope } = config(p);
-  const params = new URLSearchParams({ client_id, redirect_uri, scope, state, response_type: "code" });
+  const params = new URLSearchParams({ client_id, redirect_uri, state, response_type: "code" });
+  if (p === "instagram") {
+    // 통합 로그인은 scope를 받지 않는다. 요청할 권한은 Meta 앱에 저장한 구성이 정한다.
+    params.set("config_id", process.env.INSTAGRAM_CONFIG_ID!);
+    params.set("override_default_response_type", "true");
+  } else params.set("scope", scope);
   if (isGoogle(p)) {
     params.set("access_type", "offline");
     params.set("prompt", "consent");
@@ -92,7 +101,42 @@ export async function api(url: string, init: RequestInit = {}) {
 export function get(url: string, access: string, params: Record<string, string> = {}) {
   return api(url + "?" + new URLSearchParams(params), { headers: { Authorization: "Bearer " + access } });
 }
+const after = (seconds: number) => new Date(Date.now() + seconds * 1000);
+
+// 통합 로그인의 /me는 시스템 사용자라서 계정 번호는 이 목록에서 읽는다.
+export async function instagramAccounts(access: string) {
+  const { data } = await get(config("instagram").api + "/me/assigned_instagram_accounts", access, { fields: "id,username" });
+  return z.array(z.object({ id: z.string().min(1), username: z.string().min(1) })).parse(data);
+}
+const instagramToken = z.object({ access_token: z.string().min(1), expires_in: z.int().nonnegative().optional() });
+const instagramDebug = z.object({
+  data: z.object({
+    is_valid: z.boolean(), expires_at: z.int().nonnegative().optional(), scopes: z.array(z.string()).optional(),
+  }),
+});
+async function exchangeInstagram(code: string) {
+  const { client_id, client_secret, redirect_uri, token, api: graph } = config("instagram");
+  const { access_token: access, expires_in } = instagramToken.parse(
+    await secretGet(token + "?" + new URLSearchParams({ client_id, client_secret, redirect_uri, code })),
+  );
+  const accounts = await instagramAccounts(access);
+  // 어느 계정을 원하는지 알 수 없으므로 여러 개면 임의로 고르지 않는다.
+  if (accounts.length !== 1) throw Error();
+  // 조회에 실패하면 권한을 빈 값(미확인)으로 남기고, 무효 판정을 받은 토큰은 저장하지 않는다.
+  const info = await secretGet(graph + "/debug_token?" +
+    new URLSearchParams({ input_token: access, access_token: client_id + "|" + client_secret }))
+    .then((result) => instagramDebug.parse(result).data).catch(() => null);
+  if (info && (!info.is_valid || (info.expires_at && info.expires_at * 1000 <= Date.now()))) throw Error();
+  return {
+    handle: accounts[0].username,
+    remote: accounts[0].id,
+    scopes: info?.scopes?.join(",") ?? "",
+    tokens: { access },
+    expires: info?.expires_at ? new Date(info.expires_at * 1000) : expires_in ? after(expires_in) : new Date(noExpiry),
+  };
+}
 export async function exchange(p: Provider, code: string) {
+  if (p === "instagram") return exchangeInstagram(code);
   const { client_id, client_secret, redirect_uri, token, scope, base, api: graph } = config(p);
   const first = await api(token, {
     method: "POST",
@@ -106,27 +150,26 @@ export async function exchange(p: Provider, code: string) {
       remote: p,
       scopes: first.scope || scope,
       tokens: { access: first.access_token, refresh: first.refresh_token },
-      seconds: first.expires_in,
+      expires: after(first.expires_in),
     };
   }
   const long = await api(
     base +
       "/access_token?" +
       new URLSearchParams({
-        grant_type: p === "threads" ? "th_exchange_token" : "ig_exchange_token",
+        grant_type: "th_exchange_token",
         client_secret,
         access_token: first.access_token,
       }),
   );
-  const me = await get(graph + "/me", long.access_token, { fields: p === "threads" ? "id,username" : "user_id,username" });
-  const id = me.user_id ?? me.id;
-  if (!id || !long.access_token || !me.username) throw Error();
+  const me = await get(graph + "/me", long.access_token, { fields: "id,username" });
+  if (!me.id || !long.access_token || !me.username) throw Error();
   return {
     handle: me.username,
-    remote: String(id),
+    remote: String(me.id),
     scopes: first.permissions?.toString() || scope,
     tokens: { access: long.access_token },
-    seconds: long.expires_in,
+    expires: after(long.expires_in),
   };
 }
 export type Connection = {
@@ -144,6 +187,11 @@ export async function tokenFor(a: Connection) {
     ctx = a.brand + p;
   const t = open(a.secret, ctx);
   if (+a.expires > Date.now() + (isGoogle(p) ? 300000 : 7 * day)) return t.access;
+  // 통합 로그인 토큰은 갱신 주소가 없어 만료되면 다시 연결한다.
+  if (p === "instagram") {
+    if (+a.expires > Date.now()) return t.access;
+    throw new ApiError(401, 900, 190);
+  }
   const { token, client_id, client_secret, base } = config(p);
   let r: { access_token: string; expires_in: number };
   try {
@@ -157,7 +205,7 @@ export async function tokenFor(a: Connection) {
             "/refresh_access_token?" +
             new URLSearchParams({
               access_token: t.access,
-              grant_type: p === "threads" ? "th_refresh_token" : "ig_refresh_token",
+              grant_type: "th_refresh_token",
             }),
         );
     if (!r.access_token || !r.expires_in) throw Error();
@@ -173,7 +221,7 @@ export async function tokenFor(a: Connection) {
   }
   t.access = r.access_token;
   const updated =
-    await db()`update private.connection set secret=${seal(t, ctx)},expires=${new Date(Date.now() + r.expires_in * 1000)},problem=null where brand=${a.brand} and provider=${p} and secret=${a.secret} returning secret,expires`;
+    await db()`update private.connection set secret=${seal(t, ctx)},expires=${after(r.expires_in)},problem=null where brand=${a.brand} and provider=${p} and secret=${a.secret} returning secret,expires`;
   if (!updated.length) throw new TemporaryTokenError();
   Object.assign(a, updated[0]);
   return t.access;

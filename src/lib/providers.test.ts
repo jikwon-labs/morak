@@ -1,8 +1,13 @@
 import { vi, expect, test, afterEach } from "vitest";
-import { ApiError, publish, seal, TemporaryTokenError, tokenFor, type Connection } from "./providers";
+import { Readable } from "node:stream";
+import {
+  ApiError, authorize, available, exchange, publish, seal, TemporaryTokenError, tokenFor, type Connection,
+} from "./providers";
 import { decodeWebhook } from "./inbox";
-import { emptyContent, type Post } from "./studio";
+import { emptyContent, noExpiry, type Post } from "./studio";
 
+const httpsGet = vi.hoisted(() => vi.fn());
+vi.mock("node:https", () => ({ get: httpsGet }));
 vi.mock("server-only", () => ({}));
 vi.mock("./db", () => ({ db: vi.fn() }));
 const a: Connection = {
@@ -27,7 +32,23 @@ const p: Post = {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  httpsGet.mockReset();
 });
+function instagram() {
+  vi.stubEnv("APP_URL", "https://example.test");
+  vi.stubEnv("TOKEN_KEY", "ab".repeat(32));
+  vi.stubEnv("INSTAGRAM_CLIENT_ID", "app");
+  vi.stubEnv("INSTAGRAM_CLIENT_SECRET", "sensitive");
+  vi.stubEnv("INSTAGRAM_CONFIG_ID", "setup");
+  vi.stubEnv("INSTAGRAM_VERSION", "");
+}
+function reply(value: unknown, statusCode = 200) {
+  httpsGet.mockImplementationOnce((_url, _options, resolve) => {
+    const response = Readable.from([JSON.stringify(value)]);
+    resolve(Object.assign(response, { statusCode }));
+    return response;
+  });
+}
 function fake() {
   const fetch = vi
     .fn()
@@ -109,4 +130,62 @@ test("토큰 갱신이 지연되면 아직 유효한 토큰만 사용하고 인�
   await expect(tokenFor(account)).resolves.toBe("valid");
   await expect(tokenFor(account)).rejects.toBeInstanceOf(ApiError);
   await expect(tokenFor({ ...account, expires: new Date(0) })).rejects.toBeInstanceOf(TemporaryTokenError);
+});
+
+test("인스타그램은 권한 목록 대신 Meta에 저장한 구성으로 로그인을 요청한다", () => {
+  instagram();
+  const url = new URL(authorize("instagram", "random"));
+  expect(url.origin + url.pathname).toBe("https://www.facebook.com/dialog/oauth");
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    client_id: "app", config_id: "setup", redirect_uri: "https://example.test/connect/instagram/callback",
+    response_type: "code", override_default_response_type: "true", state: "random",
+  });
+  expect(available("instagram")).toBe(true);
+  vi.stubEnv("INSTAGRAM_CONFIG_ID", "");
+  expect(available("instagram")).toBe(false);
+});
+
+test("인스타그램 연결은 실제로 허용된 권한을 기록하고 만료가 없으면 갱신하지 않는다", async () => {
+  instagram();
+  const fetch = vi.fn().mockImplementation(async () => Response.json({ data: [{ id: "178", username: "morak" }] }));
+  vi.stubGlobal("fetch", fetch);
+  reply({ access_token: "access" });
+  reply({ data: { is_valid: true, expires_at: 0, scopes: ["instagram_basic"] } });
+  const result = await exchange("instagram", "code");
+  expect(result).toEqual({
+    handle: "morak", remote: "178", scopes: "instagram_basic", tokens: { access: "access" }, expires: new Date(noExpiry),
+  });
+  expect(fetch.mock.calls[0][0]).toBe("https://graph.facebook.com/v27.0/me/assigned_instagram_accounts?fields=id%2Cusername");
+  const account = { ...a, provider: "instagram" as const, secret: seal(result.tokens, a.brand + "instagram"), expires: result.expires };
+  await expect(tokenFor(account)).resolves.toBe("access");
+  await expect(tokenFor({ ...account, expires: new Date(Date.now() + 1000) })).resolves.toBe("access");
+  await expect(tokenFor({ ...account, expires: new Date(0) })).rejects.toBeInstanceOf(ApiError);
+  expect(fetch).toHaveBeenCalledTimes(1);
+
+  // 권한을 읽지 못하면 받은 것으로 가정하지 않고 미확인으로 남긴다.
+  reply({ access_token: "access", expires_in: 3600 });
+  reply({ error: {} }, 400);
+  const limited = await exchange("instagram", "code");
+  expect(limited.scopes).toBe("");
+  expect(+limited.expires).toBeLessThanOrEqual(Date.now() + 3600000);
+});
+
+test("무효이거나 이미 만료된 인스타그램 토큰은 연결하지 않는다", async () => {
+  instagram();
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => Response.json({ data: [{ id: "178", username: "morak" }] })));
+  for (const data of [{ is_valid: false }, { is_valid: true, expires_at: 1, scopes: ["instagram_basic"] }]) {
+    reply({ access_token: "access" });
+    reply({ data });
+    await expect(exchange("instagram", "code")).rejects.toThrow();
+  }
+});
+
+test("인스타그램 계정이 없거나 여러 개면 임의로 연결하지 않는다", async () => {
+  instagram();
+  const rows = [{ id: "1", username: "one" }, { id: "2", username: "two" }];
+  for (const data of [[], rows]) {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ data })));
+    reply({ access_token: "access" });
+    await expect(exchange("instagram", "code")).rejects.toThrow();
+  }
 });

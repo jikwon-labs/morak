@@ -27,7 +27,7 @@ afterEach(() => {
 
 test("DM의 24시간 경계와 수신거부, 본인, 빈 수신자, 통신량 제한을 검사한다", () => {
   const now = +dm.created + day;
-  expect(validateReply(dm, text, now - 1)).toBe("instagram_business_manage_messages");
+  expect(validateReply(dm, text, now - 1)).toBe("instagram_manage_messages");
   expect(() => validateReply(dm, text, now)).toThrow("24시간");
   expect(() => validateReply({ ...dm, blocked: true }, text)).toThrow("거부");
   expect(() => validateReply({ ...dm, sender_id: dm.remote }, text)).toThrow("보낸 사람");

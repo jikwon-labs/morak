@@ -1,8 +1,7 @@
 import "server-only";
-import type { IncomingMessage } from "node:http";
-import { get as httpsGet } from "node:https";
 import { z } from "zod";
-import { ApiError, available, config, get, open, type Connection } from "./providers";
+import { ApiError, available, config, get, instagramAccounts, open, type Connection } from "./providers";
+import { secretGet } from "./secret-get";
 import { stamp } from "./studio";
 
 type Account = Connection & { scopes: string };
@@ -10,24 +9,12 @@ const reconnect = "소유자가 다시 연결해 주세요.";
 const unknown = "점검 결과를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.";
 const mismatch = "연결한 계정과 토큰의 계정이 다릅니다. " + reconnect;
 
-// input_token이 필수인 요청은 Next.js의 fetch URL 기록을 거치지 않는다.
-async function debugThreads(token: string) {
+function debugThreads(token: string) {
   const { api, client_id, client_secret } = config("threads");
-  const query = new URLSearchParams({
+  return secretGet(api + "/debug_token?" + new URLSearchParams({
     access_token: ["TH", client_id, client_secret].join("|"),
     input_token: token,
-  });
-  const response = await new Promise<IncomingMessage>((resolve, reject) => {
-    httpsGet(api + "/debug_token?" + query, { signal: AbortSignal.timeout(12000) }, resolve).on("error", reject);
-  });
-  let raw = "";
-  response.setEncoding("utf8");
-  for await (const chunk of response) {
-    raw += chunk;
-    if (raw.length > 65536) throw Error();
-  }
-  if (response.statusCode !== 200) throw Error();
-  return JSON.parse(raw) as unknown;
+  }));
 }
 
 const debugData = z.object({
@@ -55,9 +42,8 @@ export function threadsReport(input: unknown, remote: string, required: string[]
 
 async function instagramReport(a: Account, token: string, required: string[]) {
   const { api } = config("instagram");
-  const me = await get(api + "/me", token, { fields: "user_id,username" });
-  if (!me.user_id) return unknown;
-  if (String(me.user_id) !== a.remote) return mismatch;
+  const accounts = await instagramAccounts(token);
+  if (!accounts.some(({ id }) => id === a.remote)) return mismatch;
   const root = api + "/" + a.remote;
   const [publish, insights] = await Promise.allSettled([
     get(root + "/content_publishing_limit", token, { fields: "quota_usage" }),
@@ -69,11 +55,13 @@ async function instagramReport(a: Account, token: string, required: string[]) {
   const report = ["토큰 유효 · 기본 정보 조회 성공"];
   if (missing.length) report.push(missing.join(", ") + " 조회 실패. 다시 점검한 뒤 계속 실패하면 " + reconnect);
   else report.push("게시 한도·인사이트 조회 성공");
-  const checked = ["instagram_business_basic", "instagram_business_content_publish", "instagram_business_manage_insights"];
+  const checked = ["instagram_basic", "instagram_content_publish", "instagram_manage_insights"];
   const extra = required.filter((s) => !checked.includes(s));
   if (extra.length) {
     const absent = extra.filter((s) => !a.scopes.split(/[,\s]+/).includes(s));
-    report.push(absent.length
+    report.push(!a.scopes
+      ? "추가 권한은 확인하지 못했습니다."
+      : absent.length
       ? "연결 기록에 없는 권한 " + absent.join(", ") + ". " + reconnect
       : "추가 권한은 연결 기록으로만 확인했습니다.");
   }

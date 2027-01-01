@@ -26,10 +26,10 @@ export function validateReply(m: Message, text: string, now = Date.now()) {
     const age = now - m.created.getTime();
     ensure(age >= 0 && age < day, "DM은 받은 뒤 24시간 안에만 답장할 수 있습니다.");
     ensure(Buffer.byteLength(text) <= 1000, "DM은 UTF-8 기준 1,000바이트까지 보낼 수 있습니다.");
-    return "instagram_business_manage_messages";
+    return "instagram_manage_messages";
   }
   ensure(metaId.safeParse(m.event).success);
-  if (m.provider === "instagram" && m.kind === "댓글") return "instagram_business_manage_comments";
+  if (m.provider === "instagram" && m.kind === "댓글") return "instagram_manage_comments";
   ensure(m.provider === "threads" && m.kind === "답글", "이 메시지에는 원래 채널에서 답해 주세요.");
   ensure(postLength("스레드", text) <= 500, "스레드 답글 길이를 줄여 주세요.");
   return "threads_manage_replies";

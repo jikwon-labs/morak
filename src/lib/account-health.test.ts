@@ -20,6 +20,7 @@ function connected(provider: "threads" | "instagram") {
   vi.stubEnv(provider.toUpperCase() + "_CLIENT_SECRET", "sensitive-app");
   vi.stubEnv("WEBHOOK_VERIFY_TOKEN", "");
   vi.stubEnv("THREADS_EXTRAS", "");
+  vi.stubEnv("INSTAGRAM_CONFIG_ID", "setup");
   const secret = seal({ access: "sensitive-user" }, account.brand + provider);
   return { ...account, provider, secret, scopes: "" };
 }
@@ -87,7 +88,7 @@ test("스레드는 토큰 검사 결과의 현재 권한만 비교하고 요청�
   expect(threadsReport({ data: { ...data, expires_at: 1 } }, "123", [])).toContain("유효하지");
 });
 test("인스타그램은 읽기 요청만 하고 게시 권한과 인사이트를 구분한다", async () => {
-  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ user_id: "123" }))
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [{ id: "123", username: "test" }] }))
     .mockResolvedValueOnce(Response.json({ error: { message: "sensitive" } }, { status: 403 }))
     .mockResolvedValueOnce(Response.json({ data: [] }));
   vi.stubGlobal("fetch", fetch);
@@ -95,6 +96,12 @@ test("인스타그램은 읽기 요청만 하고 게시 권한과 인사이트�
   expect(report).toContain("게시 한도 조회 실패");
   expect(report).not.toContain("sensitive");
   expect(fetch.mock.calls.every(([url, init]) => !url.includes("sensitive") && !init.method)).toBe(true);
+});
+test("인스타그램 토큰에 연결한 계정이 없으면 다시 연결하게 한다", async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: [{ id: "456", username: "other" }] }));
+  vi.stubGlobal("fetch", fetch);
+  expect(await diagnose(connected("instagram"))).toContain("다릅니다");
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 test("응답 유실과 인증 거절을 구분하고 오류의 토큰을 표시하지 않는다", async () => {
   const fetch = vi.fn().mockRejectedValueOnce(Error("sensitive-user"))
