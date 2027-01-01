@@ -33,6 +33,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
   const changed = JSON.stringify(original) !== JSON.stringify(post);
   const latest = useRef(c);
   const [uploading, setUploading] = useState(false);
+  const [confirming, confirm] = useState(false);
   const [saved, say] = useState(personal?.draft && !post ? "임시저장됨" : "");
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -46,6 +47,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
     const next = { ...latest.current, ...patch };
     latest.current = next;
     set(next);
+    confirm(false);
     if (post) return;
     clearTimeout(timer.current);
     say("저장 중");
@@ -69,6 +71,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
   const taken = s.posts.filter((p) => p.id !== post?.id && ongoing(p));
   const clash = taken.find((p) => sameSlot(p, c));
   const free = clash && nextFreeTime(c, taken);
+  const immediate = !chain && worker && !!ready && !immediateWarning && !problems.length && !pending && !uploading && !changed && !s.paused;
   const submit = (op: string) => {
     if (changed || uploading) return;
     clearTimeout(timer.current);
@@ -265,8 +268,9 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
           </button>
           <button
             className={quietButton + " disabled:opacity-50"}
-            disabled={chain || !worker || !ready || !!immediateWarning || !!problems.length || pending || uploading || changed || s.paused}
-            onClick={() => submit("지금 게시")}
+            disabled={!immediate}
+            aria-expanded={confirming}
+            onClick={() => confirm(true)}
           >
             지금 게시
           </button>
@@ -278,6 +282,19 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
             {clash ? "그대로 예약하기" : post ? "승인하고 예약" : "예약하기"}
           </button>
         </div>
+        {confirming && ready && (
+          <div role="group" aria-label="지금 게시 확인" className={row + " justify-end border-t border-line pt-3"}>
+            <p className="text-ink">{channel} @{ready.handle}에 바로 올립니다.</p>
+            <div className="flex gap-2">
+              <button className={quietButton} autoFocus onClick={() => confirm(false)}>
+                취소
+              </button>
+              <button className={primaryButton} disabled={!immediate} onClick={() => submit("지금 게시")}>
+                올리기
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       {!post && (
         <details>

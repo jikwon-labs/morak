@@ -250,12 +250,12 @@ export function StudioApp(props: Props) {
           <div
             role={toast?.error ? "alert" : "status"}
             className={
-              "fixed right-4 bottom-5 z-50 flex h-24 w-[min(24rem,calc(100vw-2rem))] items-center gap-4 rounded-xl border border-line-strong bg-hover px-4 py-3 shadow-box " +
+              "fixed top-16 right-4 z-50 flex min-h-10 w-[min(24rem,calc(100vw-2rem))] items-start gap-4 rounded-xl border border-line-strong bg-hover px-4 py-2 shadow-box md:top-2 md:right-16 " +
               (toast?.error ? "text-danger" : "text-ink")
             }
           >
-            <span key={pending ? "pending" : toast?.message} className="min-w-0 flex-1 max-h-full overflow-y-auto">{pending ? "처리 중…" : toast?.message}</span>
-            <button className={pending ? "invisible shrink-0" : "shrink-0"} disabled={pending} onClick={() => setToast(undefined)} aria-label="닫기">
+            <span key={pending ? "pending" : toast?.message} className="max-h-24 min-w-0 flex-1 overflow-y-auto">{pending ? "처리 중…" : toast?.message}</span>
+            <button className={"mt-1 shrink-0 " + (pending ? "invisible" : "")} disabled={pending} onClick={() => setToast(undefined)} aria-label="닫기">
               <X size={16} />
             </button>
           </div>

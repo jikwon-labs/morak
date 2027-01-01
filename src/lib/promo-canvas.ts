@@ -1,3 +1,4 @@
+import { wrapWords } from "./wrap";
 import type { Illustration, Layer } from "./promo";
 
 type Context = CanvasRenderingContext2D;
@@ -79,22 +80,9 @@ function landscape(ctx: Context, color: string) {
 }
 
 function title(ctx: Context, headline: string) {
-  const letters = new Intl.Segmenter("ko", { granularity: "grapheme" });
   for (let font = 112; font >= 46; font -= 3) {
     ctx.font = "600 " + font + "px " + family;
-    const lines = [""];
-    for (const word of headline.split(/\s+/)) {
-      const last = lines.at(-1)!;
-      if (last && ctx.measureText(last + " " + word).width <= 920) {
-        lines[lines.length - 1] += " " + word;
-        continue;
-      }
-      if (last) lines.push("");
-      for (const { segment } of letters.segment(word)) {
-        if (ctx.measureText(lines.at(-1) + segment).width > 920) lines.push("");
-        lines[lines.length - 1] += segment;
-      }
-    }
+    const lines = wrapWords(headline, 920, (line) => ctx.measureText(line).width);
     if (lines.length * font * 1.25 > 510) continue;
     lines.forEach((line, i) => ctx.fillText(line, 80, 469 + (i - (lines.length - 1) / 2) * font * 1.25));
     return;

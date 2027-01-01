@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ImagePlus, LayoutTemplate } from "lucide-react";
 import { PromoImage } from "./promo-image";
 import { changeImages } from "@/lib/promo";
+import { fitWords } from "@/lib/wrap";
 import { quietButton } from "@/app/styles";
 import { maxImages, maxVideoBytes } from "@/lib/post-check";
 import type { Content } from "@/lib/studio";
@@ -33,12 +34,12 @@ async function jpeg(file?: File, headline = "", color = "") {
       155000
         ? "#101114"
         : "white";
-    ctx.font = "600 76px 'IBM Plex Sans KR', sans-serif";
-    const lines = [""];
-    for (const char of headline.trim().split("\n")[0]) {
-      if (ctx.measureText(lines.at(-1) + char).width > 892) lines.push("");
-      lines[lines.length - 1] += char;
-    }
+    const font = (size: number) => "600 " + size + "px 'IBM Plex Sans KR', sans-serif";
+    const { size, lines } = fitWords(headline.trim().split("\n")[0], 892, 8, 76, (line, size) => {
+      ctx.font = font(size);
+      return ctx.measureText(line).width;
+    });
+    ctx.font = font(size);
     ctx.fillRect(90, 125, 90, 12);
     lines
       .slice(0, 8)
