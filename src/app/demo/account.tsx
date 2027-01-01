@@ -57,7 +57,7 @@ export function AccountSettings() {
           ))}
           <div className="flex items-center justify-end gap-3">
             <p role="status" className="empty:hidden">{saved ? "저장했습니다." : ""}</p>
-            <button type="submit" disabled={!account.name.trim()} className={primaryButton}>
+            <button type="submit" disabled={!account.name.trim()} title={account.name.trim() ? undefined : "이름을 입력해 주세요."} className={primaryButton}>
               저장
             </button>
           </div>

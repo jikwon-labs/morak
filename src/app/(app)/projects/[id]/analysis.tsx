@@ -9,7 +9,7 @@ import { ChannelName } from "@/app/ui/channel";
 import { quietButton } from "@/app/styles";
 import { channels, stamp, breakdown, kindLabel, dateOf, addDays, day, noExpiry, streak, type Provider, type Row } from "@/lib/studio";
 import { scopeText } from "@/lib/scopes";
-import { useSpace, Action, Form, panel, title, field, row, muted, sub } from "./shared";
+import { useSpace, Action, Button, Card, Form, panel, title, field, row, muted, sub } from "./shared";
 import { StrategyDrafts } from "./strategy-drafts";
 
 const names = { threads: "스레드", instagram: "인스타그램", ga4: "GA4", gsc: "Search Console" };
@@ -22,31 +22,29 @@ export function Connect({ provider }: { provider: Provider }) {
   const a = accounts.find((a) => a.provider === provider);
   const key = [brand.id, provider, a?.remote, a?.expires].join("/");
   return (
-    <div className="space-y-2 border-t border-line pt-3">
+    <Card as="div" name={names[provider] + " 연결"} className="space-y-2 border-t border-line pt-3">
       <div className={row}>
         <strong className="mr-auto text-ink">
           {names[provider]} {a?.handle}
         </strong>
         {brand.owner &&
           (available.includes(provider) ? (
-            <a className={quietButton} href={"/connect/" + provider + "?brand=" + brand.id}>
+            <a className={quietButton} aria-label={names[provider] + (a ? " 다시 연결" : " 연결하기")} href={"/connect/" + provider + "?brand=" + brand.id}>
               {a ? "다시 연결" : "연결하기"}
             </a>
           ) : (
             <span className={muted}>서버 설정 대기 중</span>
           ))}
         {a && canCheck && (
-          <button
-            type="button"
-            className={quietButton}
-            disabled={pending}
+          <Button
+            why={pending && "계정과 권한을 조회하고 있습니다."}
             onClick={() => start(async () => {
               const text = await checkConnection(brand.id, version, provider).catch(() => "응답을 받지 못했습니다. 다시 점검해 주세요.");
               setReport({ key, text });
             })}
           >
             {pending ? "점검 중" : "연결 점검"}
-          </button>
+          </Button>
         )}
         {a && brand.owner && <Action op="연결 해제" data={{ provider }} />}
       </div>
@@ -79,15 +77,15 @@ export function Connect({ provider }: { provider: Provider }) {
           {a.problem && <p className="text-danger">{a.problem}</p>}
         </>
       )}
-    </div>
+    </Card>
   );
 }
 function Bars({ rows }: { rows: Row[] }) {
   const largest = Math.max(1, ...rows.map((r) => r.value));
   return (
-    <div className="space-y-3">
+    <ul className="space-y-3">
       {rows.map((r, i) => (
-        <div key={i}>
+        <li key={i}>
           <div className={row + " justify-between"}>
             <span>{r.label}</span>
             <span className="tabular-nums">
@@ -96,12 +94,12 @@ function Bars({ rows }: { rows: Row[] }) {
               {r.previous != null && " · 이전 " + r.previous.toLocaleString()}
             </span>
           </div>
-          <div className="mt-1 h-1.5 rounded-full bg-hover">
+          <div aria-hidden className="mt-1 h-1.5 rounded-full bg-hover">
             <div style={{ width: (r.value / largest) * 100 + "%" }} className="h-full rounded-full bg-chart" />
           </div>
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 export function ProviderPage({ provider: v }: { provider: Provider }) {
@@ -179,12 +177,12 @@ export function ProviderPage({ provider: v }: { provider: Provider }) {
             )
             .slice(0, 5)
             .map((r) => (
-              <div className={row + " justify-between"} key={r.label}>
+              <Card as="div" name={r.label} className={row + " justify-between"} key={r.label}>
                 {r.label} · 노출 {r.value}회 · 클릭 {r.extra}회
                 <Action op="검색어로 만들기" data={{ text: r.label }}>
                   초안 만들기
                 </Action>
-              </div>
+              </Card>
             ))}
         </section>
       )}
@@ -331,17 +329,20 @@ export function Stats() {
         )}
       </select>
       {!ps.length && <p>이 기간에 게시한 글이 없습니다.</p>}
-      {ps.map((p) => (
-        <div key={p.id} className={now - Date.parse(p.published!) < day * 3 ? "opacity-60" : ""}>
+      {!!ps.length && <ul className="space-y-5">{ps.map((p) => {
+        const early = now - Date.parse(p.published!) < day * 3;
+        return <li key={p.id} className={early ? "opacity-60" : ""}>
           <p>
             {p.channel} · {p.text.slice(0, 46)} · {p.latest?.[metric] ?? "—"}
+            {early && <span className="sr-only"> · 게시한 지 72시간이 안 됨</span>}
           </p>
           <div
+            aria-hidden
             className="mt-2 h-2 rounded bg-chart"
             style={{ width: ((p.latest?.[metric] ?? 0) / Math.max(1, ...ps.map((p) => p.latest?.[metric] ?? 0))) * 100 + "%" }}
           />
-        </div>
-      ))}
+        </li>;
+      })}</ul>}
       {channels
         .filter((c) => filter === "전체 채널" || filter === c)
         .map((c) => {
@@ -415,12 +416,12 @@ export function Insight() {
         <h2>마케팅 질문</h2>
         {!ai && <p className={muted}>AI 연동 전에는 게시 기록과 질문 유형에 맞는 기본 안내를 보여 줍니다.</p>}
         <Form op="질문" button="질문하기" reset>
-          <textarea className={field} name="text" placeholder="어떤 점이 궁금하세요?" required maxLength={500} />
+          <textarea className={field} name="text" aria-label="마케팅 질문" placeholder="어떤 점이 궁금하세요?" required maxLength={500} />
         </Form>
       </section>
       <section className={panel}>
         <h2>최근 답변</h2>
-        <div className="h-44 overflow-y-auto whitespace-pre-line" tabIndex={0}>
+        <div role="region" aria-label="최근 답변 내용" className="h-44 overflow-y-auto whitespace-pre-line" tabIndex={0}>
           {s.advice[0] ? (
             <div key={s.advice[0].id} className="space-y-2">
               <h3 className={sub}>{kindLabel(s.advice[0].kind)}</h3>

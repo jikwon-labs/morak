@@ -82,7 +82,7 @@ export function CalendarBoard({ posts: all, today, month, onMonth, selectedId, o
       </div>
 
       {/* 넓은 화면은 달력, 좁은 화면은 글이 있는 날만 */}
-      <table className="mt-3 hidden w-full table-fixed border-collapse lg:table">
+      <table aria-label={`${year}년 ${monthNumber}월 달력`} className="mt-3 hidden w-full table-fixed border-collapse lg:table">
         <thead>
           <tr>
             {WEEKDAYS.map((name) => (
@@ -97,13 +97,14 @@ export function CalendarBoard({ posts: all, today, month, onMonth, selectedId, o
             <tr key={days[week * 7]}>
               {days.slice(week * 7, week * 7 + 7).map((day) => (
                 <td key={day} className="h-28 border border-line p-1 align-top">
-                  <span
-                    aria-label={dayLabel(day)}
+                  <time
+                    dateTime={day}
                     aria-current={day === today ? "date" : undefined}
                     className={`mb-0.5 inline-flex size-6 items-center justify-center rounded-md tabular-nums aria-[current=date]:bg-accent aria-[current=date]:text-white ${day.startsWith(month) ? "" : "text-muted/60"}`}
                   >
-                    {Number(day.slice(8))}
-                  </span>
+                    <span aria-hidden>{Number(day.slice(8))}</span>
+                    <span className="sr-only">{dayLabel(day)}</span>
+                  </time>
                   <div className="h-28 overflow-y-auto">
                     {posts
                       .filter((post) => post.date === day)
@@ -175,6 +176,7 @@ function CalendarPost({
     >
       <span className="flex flex-wrap items-center gap-1.5 text-muted lg:gap-1">
         <Icon
+          role="img"
           aria-label={post.status ?? (scheduled ? "예약됨" : "게시됨")}
           className={`size-3.5 shrink-0 ${scheduled ? "" : "text-ok"}`}
         />

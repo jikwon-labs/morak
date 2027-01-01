@@ -1,16 +1,19 @@
 "use client";
-import { quietButton, primaryButton } from "@/app/styles";
 import { submitReply, suggestReply, listPending, decideReply } from "./reply-actions";
 import { useState, useTransition } from "react";
 import { useStableRows } from "@/app/ui/stable-rows";
 import { day, stamp } from "@/lib/studio";
-import { Action, Form, panel, title, row, muted, field, useSpace } from "./shared";
+import { firstLine } from "@/lib/calendar-notice";
+import { Action, Button, Card, Form, Newest, panel, title, row, muted, field, twins, useSpace, working } from "./shared";
 
 export function InboxPage() {
   const { inbox, now, s, brand, accounts } = useSpace();
   const [filter, set] = useState("미처리");
   const rows = inbox.filter((i) => filter === "전체" || filter === (i.resolved ? "처리됨" : "미처리") || filter === i.category);
   const ordered = useStableRows(rows, filter);
+  const kindOf = (i: (typeof rows)[number]) => (i.provider === "threads" ? "스레드" : "인스타그램") + " · " + i.kind;
+  const nameOf = (i: (typeof rows)[number]) => kindOf(i) + " · " + i.sender + " · " + firstLine(i.body);
+  const twin = twins(ordered.rows, nameOf);
   const urgent = inbox.filter((i) => i.category === "불만" && !i.resolved && now - Date.parse(i.created) < day).length;
   return (
     <>
@@ -29,8 +32,8 @@ export function InboxPage() {
           ) : accounts.some((a) => a.provider === "instagram" && a.scopes.includes("instagram_manage_comments") && a.scopes.includes("instagram_manage_messages")) ? (
             <Form op="비공개 답장 승인" button="문구 승인하고 켜기">
               <p>설정 후 새로 달린 댓글이 키워드와 정확히 일치할 때만 한 번 보냅니다. 수신거부한 계정에는 보내지 않습니다.</p>
-              <input className={field} name="kind" placeholder="예: 가이드 요청" maxLength={60} required />
-              <textarea className={field} name="text" maxLength={500} required placeholder="비공개 답장 문구" />
+              <input className={field} name="kind" aria-label="답장할 댓글 키워드" placeholder="예: 가이드 요청" maxLength={60} required />
+              <textarea className={field} name="text" aria-label="비공개 답장 문구" maxLength={500} required placeholder="비공개 답장 문구" />
               <label className={row}>
                 <input name="approve" type="checkbox" required />이 문구를 자동으로 보내는 데 동의합니다.
               </label>
@@ -59,15 +62,16 @@ export function InboxPage() {
             <option key={k}>{k}</option>
           ))}
         </select>
-        <button className={quietButton + " disabled:opacity-50"} disabled={!ordered.reordered} onClick={ordered.reset}>최신순</button>
+        <Newest list={ordered} />
       </div>
       {!rows.length && <p className="border-t border-line pt-4">이 조건에 맞는 메시지가 없습니다.</p>}
       {ordered.rows.map((i) => {
         const hours = Math.floor((now - Date.parse(i.created)) / 3600000);
+        const kind = kindOf(i);
         return (
-          <article className={panel} key={i.id}>
+          <Card name={nameOf(i) + twin(i)} key={i.id}>
             <h2>
-              {i.provider === "threads" ? "스레드" : "인스타그램"} · {i.kind} · {i.category}
+              {kind} · {i.category}
             </h2>
             <p className={muted}>
               {i.sender} · {stamp(i.created)} ·{" "}
@@ -100,12 +104,12 @@ export function InboxPage() {
                 <details className="open:basis-full">
                   <summary className="disclosure">질문을 메모리에 추가</summary>
                   <Form op="메모리 저장" data={{ kind: "자주 묻는 질문", reason: i.kind }}>
-                    <textarea name="text" className={field} required placeholder="개인정보를 뺀 질문을 적어 주세요." />
+                    <textarea name="text" aria-label="메모리에 추가할 질문" className={field} required placeholder="개인정보를 뺀 질문을 적어 주세요." />
                   </Form>
                 </details>
               )}
             </div>
-          </article>
+          </Card>
         );
       })}
     </>
@@ -128,20 +132,19 @@ function ReplyEditor({ item }: { item: ReturnType<typeof useSpace>["inbox"][numb
     <div className="space-y-2">
       <Form op="답글 저장" data={{ id: item.id }} button="답글 초안 저장" busy={busy}>
         <textarea className={field} name="text" value={text} onChange={(e) => setText(e.target.value)} maxLength={500}
-          aria-label="답글 초안" placeholder="문의 내용을 확인하고 직접 답변을 작성해 주세요." required disabled={busy} />
+          aria-label="답글 초안" placeholder="문의 내용을 확인하고 직접 답변을 작성해 주세요." required disabled={busy} title={busy ? working : undefined} />
       </Form>
       {draft && (
         <div className="space-y-2 border-l-2 border-accent pl-3">
           <p className="whitespace-pre-wrap">{draft}</p>
-          <button type="button" className={quietButton} disabled={busy}
-            onClick={() => { setText(draft); setDraft(""); }}>초안에 적용</button>
+          <Button why={busy && working} onClick={() => { setText(draft); setDraft(""); }}>초안에 적용</Button>
         </div>
       )}
       <p className={muted}>
         {ai ? "AI 답글 초안을 누르면 받은 메시지와 분류가 AI에 전달됩니다." : "AI 답글 초안은 소유자가 프로젝트 설정에서 AI를 연결해야 쓸 수 있습니다."}
       </p>
       <div className={row}>
-        <button type="button" className={quietButton} disabled={!ai || saving || busy}
+        <Button why={ai ? (saving || busy) && working : "프로젝트 설정에서 AI를 연결해 주세요."}
           onClick={() => run(async () => {
             setDraft("");
             say("초안을 만들고 있습니다.");
@@ -150,16 +153,16 @@ function ReplyEditor({ item }: { item: ReturnType<typeof useSpace>["inbox"][numb
               setDraft(result.draft ?? "");
               say(result.error ?? "사실과 다른 내용이 없는지 확인해 주세요.");
             } catch { say("초안을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요."); }
-          })}>AI 답글 초안</button>
+          })}>AI 답글 초안</Button>
         {disabled ? <p className={muted}>{disabled}</p> : (
-          <button type="button" className={primaryButton} disabled={locked || !text.trim() || busy || saving}
+          <Button primary why={locked ? "이미 전송했거나 원래 채널에서 결과를 확인해야 합니다." : text.trim() ? (busy || saving) && working : "답글을 입력해 주세요."}
             onClick={() => run(async () => {
               say("답글을 전송하고 있습니다.");
               const status = await submitReply(brand.id, version, item.id, text)
                 .catch(() => "확인 불가 · 다시 보내지 말고 원래 채널에서 확인해 주세요.");
               lock(status === "성공" || status.startsWith("확인 불가"));
               say(status);
-            })}>{dm ? "DM 전송" : "공개 답글 전송"}</button>
+            })}>{dm ? "DM 전송" : "공개 답글 전송"}</Button>
         )}
       </div>
       <p role="status" className={muted}>{notice}</p>
@@ -207,26 +210,26 @@ function Approvals() {
         <p className={muted}>현재 계정으로 모락에서 게시한 스레드 글이 없습니다.</p>
       ) : (
         <>
-          <select aria-label="답글을 확인할 게시물" className={field} value={post} disabled={busy}
+          <select aria-label="답글을 확인할 게시물" className={field} value={post} disabled={busy} title={busy ? working : undefined}
             onChange={(e) => { select(e.target.value); show(undefined); say(""); }}>
             {posts.map((p) => <option key={p.id} value={p.id}>{p.date} · {p.text.slice(0, 50)}</option>)}
           </select>
-          <button type="button" className={quietButton} disabled={busy} onClick={() => load("")}>대기열 불러오기</button>
+          <Button why={busy && working} onClick={() => load("")}>대기열 불러오기</Button>
           <p role="status" className={muted}>{busy ? "처리하고 있습니다." : queue?.error || notice}</p>
           {queue?.replies?.length === 0 && <p>이 페이지에 대기 중인 답글이 없습니다.</p>}
           {queue?.replies?.map((r) => (
-            <div className="space-y-2 border-t border-line pt-3" key={r.id}>
+            <Card as="div" name={firstLine(r.text) + twins(queue.replies ?? [], (r) => firstLine(r.text))(r)} className="space-y-2 border-t border-line pt-3" key={r.id}>
               <p className="whitespace-pre-wrap">{r.text}</p>
               {r.outcome && <p className={muted}>처리 결과 · {r.outcome}</p>}
               {(!r.outcome || r.outcome === "실패") && (
                 <div className={row}>
-                  <button type="button" className={quietButton} disabled={busy} onClick={() => decide(r.id, true)}>승인</button>
-                  <button type="button" className={quietButton} disabled={busy} onClick={() => decide(r.id, false)}>거절</button>
+                  <Button why={busy && working} onClick={() => decide(r.id, true)}>승인</Button>
+                  <Button why={busy && working} onClick={() => decide(r.id, false)}>거절</Button>
                 </div>
               )}
-            </div>
+            </Card>
           ))}
-          {queue?.next && <button type="button" className={quietButton} disabled={busy} onClick={() => load(queue.next)}>다음 답글</button>}
+          {queue?.next && <Button why={busy && working} onClick={() => load(queue.next)}>다음 답글</Button>}
         </>
       )}
     </details>

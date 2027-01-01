@@ -1,8 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
-import { quietButton } from "@/app/styles";
 import { money } from "@/lib/revenue-format";
-import { muted, panel, row, useSpace } from "./shared";
+import { Button, muted, panel, row, useSpace } from "./shared";
 import { createRevenueKey } from "./revenue-action";
 
 export function RevenuePanel() {
@@ -40,16 +39,16 @@ export function RevenuePanel() {
         <>
           <p>지금만 볼 수 있습니다. 결제 서버의 비밀 설정에 복사한 뒤 닫아 주세요.</p>
           <code className="block select-all break-all">{key}</code>
-          <button className={quietButton} type="button" onClick={() => setKey("")}>키 닫기</button>
+          <Button onClick={() => setKey("")}>키 닫기</Button>
         </>
       ) : (
         <>
           {confirm && <p className="text-warn">교체하면 이전 키는 즉시 만료됩니다. 새 키를 결제 서버에 넣어야 다시 집계됩니다.</p>}
           <div className={row}>
-            <button className={quietButton} type="button" disabled={pending} onClick={issue}>
+            <Button why={pending && "키를 발급하고 있습니다."} onClick={issue}>
               {pending ? "발급 중" : confirm ? "지금 교체" : revenueKey ? "서명 키 교체" : "서명 키 만들기"}
-            </button>
-            {confirm && <button className={quietButton} type="button" disabled={pending} onClick={() => setConfirm(false)}>취소</button>}
+            </Button>
+            {confirm && <Button why={pending && "키를 발급하고 있습니다."} onClick={() => setConfirm(false)}>취소</Button>}
           </div>
         </>
       )}

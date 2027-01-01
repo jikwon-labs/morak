@@ -7,7 +7,6 @@ import { ChannelName, ChannelMark } from "@/app/ui/channel";
 import { useStableRows } from "@/app/ui/stable-rows";
 import { Segment } from "@/app/ui/segment";
 import { WhenFields } from "@/app/ui/when";
-import { primaryButton, quietButton } from "@/app/styles";
 import { type Content, type Post, channels, providerOf, issues, kindLabel, postStatusLabel, emptyContent, dateOf, stamp, instant, goals, isChain, chainNotice, joinParts } from "@/lib/studio";
 import { postLength, POST_LIMITS } from "@/lib/post-check";
 import { deadline, eventLabel, matchesEvent, projectPromotion, promotion, promotionIssue } from "@/lib/promotion";
@@ -16,7 +15,7 @@ import { calendarNotice, firstLine } from "@/lib/calendar-notice";
 import { links } from "@/lib/rewrite-check";
 import { planOf } from "@/lib/cadence";
 import { sameSlot, nextFreeTime } from "@/lib/slot";
-import { Action, Copy, Form, useSpace, field, title, panel, muted, row } from "./shared";
+import { Action, Button, Card, Copy, Form, Newest, postName, twins, useSpace, field, title, muted, row, working } from "./shared";
 import { PostMedia, MediaPreview } from "./media";
 import { FactCheck, Proofreader } from "./proofreader";
 import { PublishPreview } from "./publish-preview";
@@ -72,7 +71,15 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
   const taken = s.posts.filter((p) => p.id !== post?.id && ongoing(p));
   const clash = taken.find((p) => sameSlot(p, c));
   const free = clash && nextFreeTime(c, taken);
-  const immediate = !chain && worker && !!ready && !immediateWarning && !problems.length && !pending && !uploading && !changed && !s.paused;
+  // 버튼마다 지금 누를 수 없는 이유. 비어 있으면 누를 수 있다.
+  const busy = changed ? "편집하는 동안 글이 바뀌었습니다." : uploading ? "첨부 파일을 저장하고 있습니다." : pending ? working : "";
+  const problem = problems[0]?.message;
+  const unsaved = busy || (!text.trim() && "내용을 입력해 주세요.");
+  const manual = busy || warning || problem;
+  const unbooked = busy || (chain && chainNotice) || warning || problem || (!(date && time) && "게시할 날짜와 시간을 골라 주세요.");
+  const unready = busy || (chain && chainNotice) || (!ready && channel + " 계정을 연결해 주세요.") || (!worker && "자동 게시를 사용하려면 서버 설정이 필요합니다.")
+    || immediateWarning || problem || (s.paused && "전체 예약 게시가 일시정지됐습니다.");
+  const fixed = uploading ? "첨부 파일을 저장하고 있습니다." : c.images?.some((item) => item.generated) ? "AI로 만든 이미지가 있어 표시를 끌 수 없습니다." : "";
   const confirming = !!ready && confirmed === ready.remote;
   const submit = (op: string) => {
     if (changed || uploading) return;
@@ -84,10 +91,10 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
       {!post && (
         <div className={row}>
           <h1 className={title}>새 콘텐츠 작성</h1>
-          <span className={muted}>{saved}</span>
+          <span role="status" className={muted}>{saved}</span>
         </div>
       )}
-      <div className={panel}>
+      <Card as="section" name={post ? postName(post) + twins(s.posts, postName)(post) + " 수정" : "새 콘텐츠"}>
         {c.parts ? <ChannelName channel={channel} /> : <Segment
           label="게시할 채널"
           options={channels}
@@ -116,7 +123,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
         <PublishPreview content={c} handle={ready?.handle} />
         {(image || uploading) && (
           <label className={row}>
-            <input type="checkbox" disabled={uploading || c.images?.some((item) => item.generated)} checked={c.ai}
+            <input type="checkbox" disabled={!!fixed} title={fixed || undefined} checked={c.ai}
               onChange={(e) => update({ ai: e.target.checked, images: c.images?.map((item) => ({ ...item, marked: undefined })) })} />
             AI로 생성한 이미지
           </label>
@@ -127,6 +134,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
             <input
               className={field}
               maxLength={50}
+              aria-label="주제 태그"
               placeholder="주제 태그"
               value={c.thread?.topic ?? ""}
               onChange={(e) => option({ topic: e.target.value })}
@@ -144,6 +152,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
             <textarea
               className={field}
               maxLength={400}
+              aria-label="투표 선택지, 한 줄에 하나씩 2~4개"
               placeholder="투표 선택지 (한 줄에 하나씩 2~4개)"
               value={c.thread?.poll ?? ""}
               onChange={(e) => option({ poll: e.target.value })}
@@ -190,9 +199,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
             <div key={i.message} className={row + " text-warn"}>
               {i.message}
               {i.fix && (
-                <button className={quietButton} onClick={() => update({ text: i.fix!.text })}>
-                  {i.fix.label}
-                </button>
+                <Button onClick={() => update({ text: i.fix!.text })}>{i.fix.label}</Button>
               )}
             </div>
           ))}
@@ -221,12 +228,10 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
           </div>
         )}
         {clash && (
-          <div className={row + " text-warn"}>
+          <div role="status" className={row + " text-warn"}>
             같은 시간에 {channel} 예약이 있습니다.{" "}
             {free && (
-              <button className={quietButton} onClick={() => update({ time: free })}>
-                {free}로 변경
-              </button>
+              <Button onClick={() => update({ time: free })}>{free}로 변경</Button>
             )}
           </div>
         )}
@@ -249,55 +254,24 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
           </p>
         )}
         <div className={row + " justify-end"}>
-          {close && (
-            <button className={quietButton} onClick={close}>
-              닫기
-            </button>
-          )}
-          <button
-            className={quietButton}
-            disabled={!text.trim() || pending || uploading || changed}
-            onClick={() => submit("초안 저장")}
-          >
-            초안 저장
-          </button>
-          <button
-            className={quietButton + " disabled:opacity-50"}
-            disabled={!!warning || !!problems.length || pending || uploading || changed}
-            onClick={() => submit("직접 하기")}
-          >
-            직접 게시
-          </button>
-          <button
-            className={quietButton + " disabled:opacity-50"}
-            disabled={!immediate}
-            aria-expanded={confirming}
-            onClick={() => confirm(ready?.remote)}
-          >
-            지금 게시
-          </button>
-          <button
-            className={primaryButton}
-            disabled={chain || !!warning || !!problems.length || !date || !time || pending || uploading || changed}
-            onClick={() => submit("예약")}
-          >
+          {close && <Button onClick={close}>닫기</Button>}
+          <Button why={unsaved} onClick={() => submit("초안 저장")}>초안 저장</Button>
+          <Button why={manual} onClick={() => submit("직접 하기")}>직접 게시</Button>
+          <Button why={unready} aria-expanded={confirming} onClick={() => confirm(ready?.remote)}>지금 게시</Button>
+          <Button primary why={unbooked} onClick={() => submit("예약")}>
             {clash ? "그대로 예약하기" : post ? "승인하고 예약" : "예약하기"}
-          </button>
+          </Button>
         </div>
         {confirming && (
           <div role="group" aria-label="지금 게시 확인" className={row + " justify-end border-t border-line pt-3"}>
             <p className="text-ink">{channel} @{ready.handle}에 바로 올립니다.</p>
             <div className="flex gap-2">
-              <button className={quietButton} autoFocus onClick={() => confirm(undefined)}>
-                취소
-              </button>
-              <button className={primaryButton} disabled={!immediate} onClick={() => submit("지금 게시")}>
-                올리기
-              </button>
+              <Button autoFocus onClick={() => confirm(undefined)}>취소</Button>
+              <Button primary why={unready} onClick={() => submit("지금 게시")}>올리기</Button>
             </div>
           </div>
         )}
-      </div>
+      </Card>
       {!post && (
         <details>
           <summary className="disclosure text-muted">예약된 콘텐츠 보기</summary>
@@ -334,7 +308,7 @@ function Preview({ p, stable = false }: { p: Post; stable?: boolean }) {
           {kindLabel(p.kind)} · {p.date} {p.time}
         </span>
       </div>
-      {!isChain(p) && <p tabIndex={stable ? 0 : undefined} className={`whitespace-pre-wrap text-base leading-relaxed text-ink ${stable && !p.parts ? "max-h-[8lh] overflow-y-auto" : ""}`}>{p.text}</p>}
+      {!isChain(p) && <p {...(stable && { tabIndex: 0, role: "group", "aria-label": "본문" })} className={`whitespace-pre-wrap text-base leading-relaxed text-ink ${stable && !p.parts ? "max-h-[8lh] overflow-y-auto" : ""}`}>{p.text}</p>}
       {p.parts && <PartsView channel={p.channel} parts={p.parts} link={p.link} />}
       <FirstReply p={p} />
       {p.channel === "스레드" && p.thread && (
@@ -389,7 +363,7 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
   const conflict = s.posts.some((q) => ongoing(q) && sameSlot(q, p));
   const check = promotionIssue(p, now) || issues(p, s.banned)[0]?.message || (instant(p) <= now ? "게시 시간을 다시 선택해 주세요." : "");
   return (
-    <article className={panel}>
+    <Card name={postName(p) + twins(s.posts, postName)(p)}>
       <Preview p={p} stable={p.status === "초안"} />
       {p.status === "제외" ? (
         <>
@@ -456,19 +430,16 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
               <input
                 className={field}
                 name="reason"
+                aria-label="원하는 느낌 (선택)"
                 placeholder="원하는 느낌 (선택)"
                 value={tone}
                 onChange={(e) => setTone(e.target.value)}
               />
               <div className={row}>
                 {["더 짧게", "더 친근하게", "더 구체적으로"].map((t) => (
-                  <button type="button" key={t} className={quietButton} onClick={() => setTone(t)}>
-                    {t}
-                  </button>
+                  <Button key={t} aria-pressed={tone === t} onClick={() => setTone(t)}>{t}</Button>
                 ))}
-                <button type="button" onClick={close}>
-                  취소
-                </button>
+                <button type="button" onClick={close}>취소</button>
               </div>
             </Form>
           ) : mode === "goal" ? (
@@ -479,44 +450,32 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
               </p>
               <div className={row}>
                 {goals.map((goal) => (
-                  <Action key={goal} op="목적별 다시 쓰기" data={{ ...data, reason: goal }} disabled={!ai} done={close}>
+                  <Action key={goal} op="목적별 다시 쓰기" data={{ ...data, reason: goal }} why={!ai && "프로젝트 설정에서 AI를 연결해 주세요."} done={close}>
                     {goal}
                   </Action>
                 ))}
-                <button type="button" onClick={close}>
-                  취소
-                </button>
+                <button type="button" onClick={close}>취소</button>
               </div>
             </div>
           ) : mode === "exclude" ? (
             <Form op="제외" data={data} button="제외하기">
-              <input className={field} name="reason" placeholder="제외 사유" required maxLength={500} />
-              <button type="button" onClick={close}>
-                취소
-              </button>
+              <input className={field} name="reason" aria-label="제외 사유" placeholder="제외 사유" required maxLength={500} />
+              <button type="button" onClick={close}>취소</button>
             </Form>
           ) : (
             <div className={row + " justify-end"}>
               <span className={p.history.length ? "" : "invisible"} aria-hidden={!p.history.length}>
-                <Action op="되돌리기" data={data} disabled={!p.history.length} />
+                <Action op="되돌리기" data={data} why={!p.history.length && "되돌릴 내용이 없습니다."} />
               </span>
-              {!p.parts && <button className={quietButton} onClick={() => set("remake")}>
-                다시 만들기
-              </button>}
+              {!p.parts && <Button onClick={() => set("remake")}>다시 만들기</Button>}
               {!p.parts && !p.event && !p.eventReview && !p.launch?.review && (
-                <button className={quietButton} onClick={() => set("goal")}>
-                  목적별 다시 쓰기
-                </button>
+                <Button onClick={() => set("goal")}>목적별 다시 쓰기</Button>
               )}
-              <button className={quietButton} onClick={() => set("exclude")}>
-                제외
-              </button>
-              <button className={quietButton} onClick={edit}>
-                직접 수정
-              </button>
+              <Button onClick={() => set("exclude")}>제외</Button>
+              <Button onClick={edit}>직접 수정</Button>
               <Action
                 op={isChain(p) ? "직접 하기" : "예약"}
-                disabled={!!check}
+                why={check}
                 data={{
                   ...data,
                   content: JSON.stringify({ ...p, history: [], source: "", why: "" }),
@@ -530,7 +489,7 @@ function DraftCard({ p, edit }: { p: Post; edit: () => void }) {
           )}
         </>
       )}
-    </article>
+    </Card>
   );
 }
 export function Drafts({ excluded = false }: { excluded?: boolean }) {
@@ -555,7 +514,8 @@ export function Drafts({ excluded = false }: { excluded?: boolean }) {
           {excluded ? "제외한 콘텐츠" : "초안 검토"} {rows.length}개
         </H>
         {!excluded && !asks && (
-          <Action primary op="일주일 초안" disabled={!total || !!expired || (!!event && !event.date)}>
+          <Action primary op="일주일 초안" why={expired ? "모집 기간이 지났습니다." : event && !event.date ? "행사 날짜를 하나만 적어 주세요."
+            : !total && "게시 주기에서 일주일에 올릴 개수를 정해 주세요."}>
             일주일 치 만들기
           </Action>
         )}
@@ -638,6 +598,7 @@ export function Calendar({ readonly = false }: { readonly?: boolean }) {
   const [double, toggle] = useState(false);
   const posts = s.posts.filter((p) => p.status !== "제외" && p.status !== "초안").sort((a, b) => instant(a) - instant(b));
   const p = s.posts.find((q) => q.id === id);
+  const twin = twins(s.posts, postName);
   const next = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 1)).toISOString().slice(0, 7);
   return (
     <div className="space-y-4 pt-3">
@@ -652,23 +613,22 @@ export function Calendar({ readonly = false }: { readonly?: boolean }) {
         .map((q) => {
           const notice = calendarNotice(q, s, now, worker);
           return (
-            <button key={q.id} onClick={() => select(q.id)} className="block text-left">
+            <button type="button" key={q.id} aria-current={q.id === id || undefined} onClick={() => select(q.id)} className="block text-left">
               <span className={"block " + (notice.warn ? "text-warn" : "text-ink")}>{notice.message}</span>
               <span className={"block " + muted}>
                 {q.channel} · {q.date} {q.time} · {firstLine(q.text)}
+                <span className="sr-only">{twin(q)}</span>
               </span>
             </button>
           );
         })}
       {p && (
-        <div className={panel}>
+        <Card as="section" name={editing ? "선택한 콘텐츠" : postName(p) + twin(p)}>
           <div className={row + " justify-between"}>
             <strong>
               {postStatusLabel(p.status)} · {p.error}
             </strong>
-            <button className={quietButton} onClick={() => select("")}>
-              닫기
-            </button>
+            <Button onClick={() => select("")}>닫기</Button>
           </div>
           {!editing ? <Preview p={p} /> : <Editor key={id} post={p} close={() => select("")} />}
           {!readonly && (
@@ -686,14 +646,14 @@ export function Calendar({ readonly = false }: { readonly?: boolean }) {
               {["예약", "실패"].includes(p.status) && <Action op="예약 취소" data={{ id }} done={() => select("")} />}
             </div>
           )}
-        </div>
+        </Card>
       )}
       <label className={row}>
         <input type="checkbox" checked={double} onChange={(e) => toggle(e.target.checked)} />
         다음 달 함께 보기
       </label>
       {[month, ...(double ? [next] : [])].map((m) => (
-        <section key={m}>
+        <section key={m} aria-label={+m.slice(0, 4) + "년 " + +m.slice(5) + "월 예약"}>
           <CalendarBoard posts={posts.map((post) => ({ ...post, status: postStatusLabel(post.status) }))} today={today} selectedId={id} month={m} onMonth={set} onOpen={select} />
         </section>
       ))}
@@ -707,6 +667,7 @@ export function Past() {
     .filter((p) => p.published && (!person || p.author === person))
     .sort((a, b) => b.published!.localeCompare(a.published!));
   const ordered = useStableRows(posts, person);
+  const twin = twins(ordered.rows, postName);
   return (
     <>
       <h1 className={title}>지난 게시물</h1>
@@ -719,11 +680,11 @@ export function Past() {
             </option>
           ))}
         </select>
-        <button className={quietButton + " disabled:opacity-50"} disabled={!ordered.reordered} onClick={ordered.reset}>최신순</button>
+        <Newest list={ordered} />
       </div>
       {!posts.length && <p>게시된 콘텐츠가 없습니다.</p>}
       {ordered.rows.map((p) => (
-        <article className={panel} key={p.id}>
+        <Card name={postName(p) + twin(p)} key={p.id}>
           <Preview p={p} />
           <p>
             {stamp(p.published!)} · {name(p.author)}
@@ -746,7 +707,7 @@ export function Past() {
           <Action op="다시 쓰기" data={{ id: p.id }}>
             다른 내용으로 다시 쓰기
           </Action>
-        </article>
+        </Card>
       ))}
     </>
   );

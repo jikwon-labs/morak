@@ -19,7 +19,8 @@ export type NavItem = {
   onSelect?: () => void;
   /** 처리할 개수. 0 이면 숨긴다. */
   count?: number;
-  status?: "ok" | "error";
+  /** off 는 아직 연결하지 않은 계정이다. */
+  status?: "ok" | "error" | "off";
 };
 export type NavSection = { title?: string; items: NavItem[] };
 type Project = { id: string; name: string; image?: string; href?: string; alert?: string; waiting?: number };
@@ -59,7 +60,7 @@ function Rail({
             <Link
               href={project.href ?? `/projects/${project.id}`}
               title={project.waiting ? project.name + " · 승인 대기 " + project.waiting + "개" : project.name}
-              aria-label={project.alert ? `${project.name}, ${project.alert}` : project.name}
+              aria-label={[project.name, project.alert ?? (project.waiting && `승인 대기 ${project.waiting}개`)].filter(Boolean).join(", ")}
               aria-current={project.id === currentId ? "page" : undefined}
               onClick={onPick}
               className="block rounded-xl border-2 border-transparent p-0.5 transition-colors hover:border-line-strong aria-[current=page]:border-ink"
@@ -128,6 +129,7 @@ function Sidebar({ project, sections, onPick }: { project: Project; sections: Na
                   <Link
                     href={href}
                     aria-current={current ? "page" : undefined}
+                    title={count ? `처리할 항목 ${count}개` : status === "ok" ? "연결됨" : status === "off" ? "연결 안 됨" : undefined}
                     onClick={() => {
                       onSelect?.();
                       onPick?.();
@@ -159,7 +161,7 @@ function Sidebar({ project, sections, onPick }: { project: Project; sections: Na
 export function ProjectNav(props: NavProps) {
   const params = useParams<{ id?: string }>();
   const currentId = props.currentId ?? params.id;
-  const popoverRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLElement>(null);
   const current = props.projects.find((project) => project.id === currentId);
   const sections = props.sections ?? [{ items: [{ label: "홈", href: `/projects/${currentId}`, icon: House, current: true }] }];
   const close = () => popoverRef.current?.hidePopover();
@@ -174,21 +176,23 @@ export function ProjectNav(props: NavProps) {
         <button
           type="button"
           popoverTarget="project-menu"
+          aria-label={`${current?.name ?? "새 프로젝트"}, 프로젝트 메뉴`}
           className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-2.5 font-semibold text-ink"
         >
           {current && <ProjectTile id={current.id} name={current.name} image={current.image} />}
           <span className="truncate">{current?.name ?? "새 프로젝트"}</span>
           <ChevronDown aria-hidden className="size-4 shrink-0 text-muted" />
         </button>
-        <div
+        <nav
           ref={popoverRef}
           id="project-menu"
+          aria-label="주 메뉴"
           popover="auto"
           className={`m-0 h-dvh max-h-none max-w-[85vw] bg-side p-0 text-body shadow-box backdrop:bg-black/60 open:flex ${current ? "w-80" : "w-17"}`}
         >
           <Rail {...props} currentId={currentId} onPick={close} />
           {current && <Sidebar project={current} sections={sections} onPick={close} />}
-        </div>
+        </nav>
         {props.actions}
       </div>
     </>

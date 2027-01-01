@@ -163,7 +163,7 @@ export function NotificationBell({ defaultOpen, id }: { defaultOpen?: boolean; i
       >
         <div className="flex min-h-13 items-center gap-3 border-b border-line pr-2 pl-4">
           <h2 className="mr-auto font-semibold">알림</h2>
-          <button type="button" className={`${quietButton} border-transparent text-muted disabled:opacity-50`} disabled={!ordered.reordered} onClick={ordered.reset}>최신순</button>
+          <button type="button" className={`${quietButton} border-transparent text-muted disabled:opacity-50`} disabled={!ordered.reordered} title={ordered.reordered ? undefined : "이미 최신순입니다."} onClick={ordered.reset}>최신순</button>
           {unread > 0 && (
             <button type="button" onClick={() => read(notices.filter((notice) => !notice.pending).map((notice) => notice.id))} className={`${quietButton} border-transparent text-muted`}>
               모두 읽음

@@ -1,7 +1,6 @@
 "use client";
 import { AdsPanel } from "./ads-panel";
-import { quietButton } from "@/app/styles";
-import { Action, Form, panel, title, muted, field, useSpace } from "./shared";
+import { Action, Card, Copy, Form, panel, title, muted, field, twins, useSpace } from "./shared";
 
 export function Campaigns() {
   const { s, brand, links } = useSpace();
@@ -39,7 +38,7 @@ export function Campaigns() {
         <details className={panel}>
           <summary className="disclosure">광고 계획 추가</summary>
           <Form op="광고 계획" reset button="광고를 집행하지 않은 상태로 추가">
-            <input className={field} name="text" placeholder="캠페인 이름" required />
+            <input className={field} name="text" aria-label="캠페인 이름" placeholder="캠페인 이름" required />
             <label>
               하루 예산 (원)
               <input type="number" min={1} max={cap} required name="budget" className={field} />
@@ -52,7 +51,7 @@ export function Campaigns() {
         </details>
       )}
       {ads.map((a) => (
-        <article className={panel} key={a.id}>
+        <Card name={a.name + twins(ads, (a) => a.name)(a)} key={a.id}>
           <h2>
             {a.name} · {a.active ? "집행 중" : "일시정지"}
           </h2>
@@ -83,17 +82,17 @@ export function Campaigns() {
               </Action>
             </>
           )}
-        </article>
+        </Card>
       ))}
       <h2 className="text-lg font-semibold">크리에이터 협업</h2>
       <section className={panel}>
         <Form op="협업 추가" button="코드 발급" reset>
-          <input name="text" required placeholder="크리에이터 또는 채널명" className={field} />
-          <input name="url" className={field} required type="url" placeholder="캠페인 주소" defaultValue={brand.link_url ?? ""} />
+          <input name="text" aria-label="크리에이터 또는 채널명" required placeholder="크리에이터 또는 채널명" className={field} />
+          <input name="url" aria-label="캠페인 주소" className={field} required type="url" placeholder="캠페인 주소" defaultValue={brand.link_url ?? ""} />
         </Form>
       </section>
       {creators.map((c) => (
-        <section className={panel} key={c.id}>
+        <Card as="section" name={c.name + " 협업" + twins(creators, (c) => c.name)(c)} key={c.id}>
           <h2>
             {c.name} · {c.stage}
           </h2>
@@ -102,24 +101,18 @@ export function Campaigns() {
           </p>
           <p className={muted}>{c.url}</p>
           <Form op="협업 변경" data={{ id: c.id }}>
-            <select name="kind" className={field} defaultValue={c.stage}>
+            <select name="kind" aria-label="협업 단계" className={field} defaultValue={c.stage}>
               {["후보", "협의 중", "발송", "게시 완료", "종료"].map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>
-            <textarea name="text" defaultValue={c.text} className={field} placeholder="게시물의 광고 표시 확인" />
+            <textarea name="text" aria-label="게시물의 광고 표시" defaultValue={c.text} className={field} placeholder="게시물의 광고 표시 확인" />
           </Form>
           {c.text && !/광고|협찬/.test(c.text.split("\n")[0]) && (
             <p className="text-warn">첫 줄에 광고·협찬 표시가 있는지 확인해 주세요.</p>
           )}
-          <button
-            type="button"
-            className={quietButton}
-            onClick={() => navigator.clipboard.writeText(location.origin + "/r/" + c.id)}
-          >
-            추적 링크 복사
-          </button>
-        </section>
+          <Copy path={"/r/" + c.id}>추적 링크 복사</Copy>
+        </Card>
       ))}
     </>
   );

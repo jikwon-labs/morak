@@ -1,11 +1,10 @@
 "use client";
 import Image from "next/image";
 import { useState } from "react";
-import { quietButton } from "@/app/styles";
 import { ChannelName } from "@/app/ui/channel";
 import type { Content } from "@/lib/studio";
 import { attachments, MediaPreview } from "./media";
-import { muted, row } from "./shared";
+import { Button, muted, row } from "./shared";
 
 function Pictures({ content }: { content: Content }) {
   const images = attachments(content);
@@ -22,9 +21,9 @@ function Pictures({ content }: { content: Content }) {
       />
       {images.length > 1 && (
         <div className={row + " justify-center"}>
-          <button type="button" className={quietButton + " disabled:opacity-50"} disabled={!index} onClick={() => select(index - 1)}>이전 이미지</button>
+          <Button why={!index && "첫 이미지입니다."} onClick={() => select(index - 1)}>이전 이미지</Button>
           <span className={muted + " tabular-nums"}>{index + 1} / {images.length}</span>
-          <button type="button" className={quietButton + " disabled:opacity-50"} disabled={index === images.length - 1} onClick={() => select(index + 1)}>다음 이미지</button>
+          <Button why={index === images.length - 1 && "마지막 이미지입니다."} onClick={() => select(index + 1)}>다음 이미지</Button>
         </div>
       )}
     </div>

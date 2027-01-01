@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { quietButton } from "@/app/styles";
 import { formats, seriesProgress, suggestSeries, type Series } from "@/lib/series";
 import { postStatusLabel, stamp, type Post } from "@/lib/studio";
-import { Action, Form, field, muted, panel, row, sub, useSpace } from "./shared";
+import { Action, Button, Card, Form, field, muted, panel, row, sub, twins, useSpace } from "./shared";
 
 function postLabel(p: Post) {
   const at = p.status === "게시됨" && p.published ? stamp(p.published) : p.date + " " + p.time;
@@ -29,24 +28,23 @@ function Editor({ plan, close }: { plan: Series; close: () => void }) {
       <p className={muted}>주제와 간격을 고치고 기존 글을 연결하세요. 회차를 옮겨도 게시 날짜와 시간은 바뀌지 않습니다.</p>
       <ol className="space-y-3">
         {items.map(({ key, topic, postId }, index) => (
-          <li key={key} className="space-y-2 border-t border-line pt-3">
+          <Card as="li" key={key} name={index + 1 + "회"} className="space-y-2 border-t border-line pt-3">
             <div className={row}>
               <strong className="mr-auto">{index + 1}회</strong>
-              <button type="button" className={quietButton} disabled={index === 0} onClick={() => move(index, -1)}>위로</button>
-              <button type="button" className={quietButton} disabled={index === items.length - 1} onClick={() => move(index, 1)}>아래로</button>
-              <button type="button" className={quietButton} disabled={items.length === 1}
-                onClick={() => setItems(items.filter((item) => item.key !== key))}>빼기</button>
+              <Button why={index === 0 && "첫 회차입니다."} onClick={() => move(index, -1)}>위로</Button>
+              <Button why={index === items.length - 1 && "마지막 회차입니다."} onClick={() => move(index, 1)}>아래로</Button>
+              <Button why={items.length === 1 && "회차는 하나 이상 있어야 합니다."}
+                onClick={() => setItems(items.filter((item) => item.key !== key))}>빼기</Button>
             </div>
             <input aria-label={index + 1 + "회 주제"} className={field} required name="topic" maxLength={160} defaultValue={topic} />
             <select aria-label={index + 1 + "회 연결할 글"} name="postId" className={field + " truncate"} defaultValue={postId ?? ""}>
               <option value="">연결할 글 선택 (선택 사항)</option>
               {s.posts.map((p) => <option key={p.id} value={p.id}>{postLabel(p)}</option>)}
             </select>
-          </li>
+          </Card>
         ))}
       </ol>
-      <button type="button" className={quietButton}
-        onClick={() => setItems([...items, { topic: "", key: crypto.randomUUID() }])}>회차 추가</button>
+      <Button onClick={() => setItems([...items, { topic: "", key: crypto.randomUUID() }])}>회차 추가</Button>
     </Form>
   );
 }
@@ -72,17 +70,18 @@ function NewSeries({ close }: { close: () => void }) {
       </label>
       <div className={row + " justify-end"}>
         <button type="button" onClick={close}>취소</button>
-        <button className={quietButton} disabled={!title.trim()}>회차와 간격 제안받기</button>
+        <Button type="submit" why={!title.trim() && "연재 주제를 입력해 주세요."}>회차와 간격 제안받기</Button>
       </div>
     </form>
   );
 }
 
 function Overview({ plan, posts }: { plan: Series; posts: ReadonlyMap<string, Post> }) {
+  const { s } = useSpace();
   const { rows, done, next } = seriesProgress(plan, posts);
   const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
   return (
-    <section className="space-y-3 border-t border-line pt-3" aria-label={plan.title}>
+    <Card as="section" name={plan.title + twins(s.series ?? [], (plan) => plan.title)(plan)} className="space-y-3 border-t border-line pt-3">
       <div className={row}>
         <h3 className={sub + " mr-auto"}>{plan.title}</h3>
         <span className={muted}>{plan.interval}일 간격 · {rows.length}회 중 {done}회 게시</span>
@@ -107,13 +106,13 @@ function Overview({ plan, posts }: { plan: Series; posts: ReadonlyMap<string, Po
             </>
           ) : (
             <div className={row}>
-              <button className={quietButton} onClick={() => setMode("edit")}>회차 편집·글 연결</button>
-              <button className={quietButton} onClick={() => setMode("remove")}>연재 삭제</button>
+              <Button onClick={() => setMode("edit")}>회차 편집·글 연결</Button>
+              <Button onClick={() => setMode("remove")}>연재 삭제</Button>
             </div>
           )}
         </>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -125,7 +124,7 @@ export function SeriesPlanner() {
     <section className={panel + " min-w-0 wrap-anywhere"} aria-label="연재 기획">
       <div className={row}>
         <h2 className={sub + " mr-auto"}>연재 기획</h2>
-        {!creating && <button className={quietButton} onClick={() => setCreating(true)}>새 연재</button>}
+        {!creating && <Button onClick={() => setCreating(true)}>새 연재</Button>}
       </div>
       {!creating && !s.series?.length && <p className={muted}>주제를 정하면 회차별 내용과 발행 간격을 제안합니다.</p>}
       {creating && <NewSeries close={() => setCreating(false)} />}

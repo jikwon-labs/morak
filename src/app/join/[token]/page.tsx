@@ -5,6 +5,7 @@ import { db, activity } from "@/lib/db";
 import { createClient } from "@/lib/supabase/server";
 import { primaryButton } from "@/app/styles";
 
+export const metadata = { title: "프로젝트 초대" };
 async function eligible() {
   const client = await createClient();
   const { data } = await client.auth.getClaims();

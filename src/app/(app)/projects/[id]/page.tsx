@@ -1,11 +1,20 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/supabase/server";
 import { listProjects } from "@/lib/projects";
 import { loadSpace } from "@/lib/db";
 import { StudioApp } from "./space";
+import { pageNames, pageOf } from "./pages";
 import { available } from "@/lib/providers";
 import { providers } from "@/lib/studio";
+
+export async function generateMetadata({ params, searchParams }: PageProps<"/projects/[id]">): Promise<Metadata> {
+  const [{ id }, { view }, projects] = await Promise.all([params, searchParams, listProjects()]);
+  const project = projects.find((p) => p.id === id);
+  const page = pageOf(view);
+  return project ? { title: page === "home" ? project.name : pageNames[page] + " - " + project.name } : {};
+}
 
 export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/[id]">) {
   const { id } = await params;

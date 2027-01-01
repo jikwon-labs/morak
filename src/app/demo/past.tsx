@@ -40,7 +40,7 @@ export function PastPosts() {
   return (
     <>
       <PostsHeader title={`게시한 콘텐츠 ${posts.length}개`} />
-      <table className="mt-5 w-full border-y border-line">
+      <table aria-label="게시한 콘텐츠" className="mt-5 w-full border-y border-line">
         {/* 휴대폰에서는 열이 없으므로 제목 줄만 한 줄로 펼쳐 정렬 버튼으로 쓴다. */}
         <thead className="text-muted max-lg:block">
           <tr className="max-lg:flex max-lg:justify-between">

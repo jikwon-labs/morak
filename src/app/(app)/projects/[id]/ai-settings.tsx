@@ -1,8 +1,7 @@
 "use client";
 import { useOptimistic, useState, useTransition } from "react";
 import { aiLabels, aiProviders, CLAUDE_CODE, DEFAULT_IDLE_DAYS, idleDays } from "@/lib/ai-providers";
-import { primaryButton, quietButton } from "@/app/styles";
-import { field, muted, panel, row, sub, useSpace } from "./shared";
+import { Button, field, muted, panel, row, sub, useSpace, working } from "./shared";
 import { updateAI } from "./ai-actions";
 
 const usd = (amount: number) => "$" + (amount / 1_000_000).toLocaleString("ko-KR", {
@@ -17,6 +16,7 @@ export function AiSettings() {
   const [choice, setChoice] = useState<Choice | null>(null);
   const [busy, start] = useTransition();
   const [replace, setReplace] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [message, setMessage] = useState("");
   const [period, setPeriod] = useOptimistic(idleDays.find((d) => d === s.aiIdleDays) ?? DEFAULT_IDLE_DAYS);
   const [includeTeam, setIncludeTeam] = useOptimistic(s.aiIdleTeam ?? false);
@@ -50,6 +50,7 @@ export function AiSettings() {
         if (result.error) return setMessage(result.error);
         setChoice(null);
         setReplace(false);
+        setRemoving(false);
         setMessage(input.op === "delete" ? "연결을 삭제했습니다." : input.op === "budget" ?
           "월 한도를 저장했습니다." : input.op === "idle" ? "자동 멈춤 설정을 저장했습니다." : local ? "연결을 저장했습니다. 첫 AI 요청에서 로그인 상태를 확인합니다." : "인증 정보를 저장했습니다. 첫 AI 요청에서 유효한지 확인합니다.");
       } catch {
@@ -97,30 +98,35 @@ export function AiSettings() {
           </label>
           <p className={muted}>0으로 설정하면 수동·자동 AI 요청이 모두 중지됩니다. 매월 1일 한국 시간 0시에 한도가 갱신됩니다.</p>
           <div className={row}>
-            <button disabled={disabled || (editing && blocked)} className={primaryButton}>
+            <Button type="submit" primary why={disabled ? working : editing && blocked && "서버에 Codex 실행 환경을 설정해야 합니다."}>
               {editing ? (replace ? "새 연결 저장" : "등록") : codex ? "한도 저장" : "예산 저장"}
-            </button>
-            {aiProvider && ready && <button type="button" className={quietButton} disabled={disabled}
-              onClick={() => { setReplace(!replace); setChoice(null); setMessage(""); }}>{replace ? "교체 취소" : "연결 교체"}</button>}
-            {aiProvider && <button type="button" className={quietButton + " text-danger"} disabled={disabled}
-              onClick={() => {
-                if (window.confirm("이 프로젝트에서 AI 연결을 삭제할까요? 이번 달 사용량은 유지되고, 이후 기본 문안을 만듭니다."))
-                  submit({ op: "delete" });
-              }}>연결 삭제</button>}
+            </Button>
+            {aiProvider && ready && <Button why={disabled && working}
+              onClick={() => { setReplace(!replace); setChoice(null); setMessage(""); }}>{replace ? "교체 취소" : "연결 교체"}</Button>}
+            {aiProvider && <Button danger why={disabled && working} aria-expanded={removing} onClick={() => setRemoving(!removing)}>연결 삭제</Button>}
           </div>
+          {removing && (
+            <div role="group" aria-label="AI 연결 삭제" className="space-y-3 border-t border-line pt-3">
+              <p>이 프로젝트에서 AI 연결을 삭제할까요? 이번 달 사용량은 유지되고, 이후 기본 문안을 만듭니다.</p>
+              <div className={row}>
+                <Button danger why={disabled && working} onClick={() => submit({ op: "delete" })}>연결 삭제 확인</Button>
+                <Button autoFocus onClick={() => setRemoving(false)}>취소</Button>
+              </div>
+            </div>
+          )}
         </form>
       )}
       {aiProvider && (
         <div className="space-y-2 border-t border-line pt-3">
           <label className="block" htmlFor="idle-period">접속이 없을 때 자동 AI 멈춤</label>
-          <select id="idle-period" className={field + " max-w-52"} disabled={disabled} value={period}
+          <select id="idle-period" className={field + " max-w-52"} disabled={disabled} title={disabled ? working : undefined} value={period}
             onChange={(e) => submit({ op: "idle", days: Number(e.target.value) as (typeof idleDays)[number] })}>
             {idleDays.map((days) => <option key={days} value={days}>{days ? days + "일 동안 없으면" : "멈추지 않음"}</option>)}
           </select>
           {period !== 0 && (
             <>
               <label className={row}>
-                <input type="checkbox" disabled={disabled} checked={includeTeam}
+                <input type="checkbox" disabled={disabled} title={disabled ? working : undefined} checked={includeTeam}
                   onChange={(e) => submit({ op: "idle", days: period, team: e.target.checked })} />
                 팀원 접속도 포함
               </label>

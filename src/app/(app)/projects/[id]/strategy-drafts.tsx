@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { quietButton } from "@/app/styles";
-import { useSpace, Form, field, muted, panel } from "./shared";
+import { useSpace, Button, Card, Form, field, muted, panel } from "./shared";
 import { strategies } from "./quality-actions";
 
 export function StrategyDrafts() {
@@ -21,9 +20,9 @@ export function StrategyDrafts() {
     <>
       {ai ? (
         <div className="space-y-2">
-          <button type="button" className={quietButton} disabled={generating} onClick={generate}>
+          <Button why={generating && "전략을 만들고 있습니다."} onClick={generate}>
             {generating ? "전략을 만들고 있습니다" : "AI 전략 초안 3개 만들기"}
-          </button>
+          </Button>
           <p className={muted}>서비스 설명과 채널별 성과를 참고한 가설입니다. 하나를 고른 뒤 직접 수정해 설정하세요.</p>
           {result?.error && <p role="alert">{result.error}</p>}
           {!!result?.plans.length && result.version !== version && (
@@ -32,34 +31,37 @@ export function StrategyDrafts() {
         </div>
       ) : <p className={muted}>AI 설정이 없어 기본 문구를 보여 드립니다. 내용을 고쳐서 사용하세요.</p>}
       {(!ai || !!result?.plans.length) && ["기능 이해", "대화 유도", "사이트 방문"].map((k, i) => (
-        <details className={panel} key={k + (result?.plans[i]?.text ?? "")}>
-          <summary className="disclosure">{k} 중심</summary>
-          {result?.plans[i] && <p className={muted}>근거 · {result.plans[i].reason}</p>}
-          <Form op="전략 채택" data={{ kind: k, reason: result?.plans[i]?.reason ?? "" }} button="이 전략으로 설정">
-            <textarea
-              rows={5}
-              name="text"
-              className={field}
-              required
-              maxLength={5000}
-              defaultValue={
-                result?.plans[i]?.text ?? b.name +
-                " · " +
-                k +
-                "\n대상 · " +
-                b.features.slice(0, 150) +
-                "\n콘텐츠 유형과 비율 · " +
-                [
-                  "기능 소개 50%, 사용법 질문 30%, 새로운 유형 20%",
-                  "질문 50%, 사용 중 불편 30%, 기능 소개 20%",
-                  "사용 사례 40%, 기능 소개 40%, 질문 20%",
-                ][i] +
-                "\n말투 · " +
-                (b.mood ?? "담백하게")
-              }
-            />
-          </Form>
-        </details>
+        <Card as="div" className="" name={k + " 중심"} key={k + (result?.plans[i]?.text ?? "")}>
+          <details className={panel}>
+            <summary className="disclosure">{k} 중심</summary>
+            {result?.plans[i] && <p className={muted}>근거 · {result.plans[i].reason}</p>}
+            <Form op="전략 채택" data={{ kind: k, reason: result?.plans[i]?.reason ?? "" }} button="이 전략으로 설정">
+              <textarea
+                rows={5}
+                name="text"
+                aria-label="전략 내용"
+                className={field}
+                required
+                maxLength={5000}
+                defaultValue={
+                  result?.plans[i]?.text ?? b.name +
+                  " · " +
+                  k +
+                  "\n대상 · " +
+                  b.features.slice(0, 150) +
+                  "\n콘텐츠 유형과 비율 · " +
+                  [
+                    "기능 소개 50%, 사용법 질문 30%, 새로운 유형 20%",
+                    "질문 50%, 사용 중 불편 30%, 기능 소개 20%",
+                    "사용 사례 40%, 기능 소개 40%, 질문 20%",
+                  ][i] +
+                  "\n말투 · " +
+                  (b.mood ?? "담백하게")
+                }
+              />
+            </Form>
+          </details>
+        </Card>
       ))}
     </>
   );

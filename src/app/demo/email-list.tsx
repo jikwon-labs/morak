@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { z } from "zod";
 import { sameEmail } from "@/lib/mail-recipients";
 import { quietButton } from "../styles";
@@ -11,6 +11,7 @@ export const field = "w-full rounded-lg border border-line-strong bg-page px-3 p
 /** 메일 주소를 더하고 빼는 목록. 팀원과 결과 메일이 함께 쓴다. */
 export function EmailList({ label, button, emails, nameOf, onChange }: { label: string; button: string; emails: string[]; nameOf?: (email: string) => string; onChange: (emails: string[]) => void }) {
   const [error, setError] = useState("");
+  const errorId = useId();
   return (
     <>
       <ul className="divide-y divide-line">
@@ -45,12 +46,12 @@ export function EmailList({ label, button, emails, nameOf, onChange }: { label: 
         }}
         className="mt-2 flex gap-2"
       >
-        <input name="email" type="email" aria-label={label} placeholder={label} aria-invalid={error ? true : undefined} className={field} />
+        <input name="email" type="email" aria-label={label} placeholder={label} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} className={field} />
         <button type="submit" className={quietButton}>
           {button}
         </button>
       </form>
-      {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
+      {error && <p id={errorId} role="alert" className="mt-2 text-danger">{error}</p>}
     </>
   );
 }

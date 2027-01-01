@@ -84,7 +84,8 @@ function EditScheduled({ post, today, close }: { post: DemoPost; today: string; 
   const [draft, setDraft] = useState<Draft>({ channel: post.channel, text: post.text, image: post.image });
   const [when, setWhen] = useState({ date: post.date, time: post.time });
   const { clash, freeTime } = useClash({ channel: post.channel, ...when }, post.id);
-  const ready = draft.text.trim() && when.date > today && when.time && issuesOf(draft).length === 0;
+  const problem = !draft.text.trim() ? "내용을 입력해 주세요." : (issuesOf(draft)[0]?.message
+    ?? (when.date > today && when.time ? undefined : "내일 이후 날짜와 시간을 골라 주세요."));
 
   return (
     <>
@@ -106,7 +107,8 @@ function EditScheduled({ post, today, close }: { post: DemoPost; today: string; 
         </button>
         <button
           type="button"
-          disabled={!ready}
+          disabled={Boolean(problem)}
+          title={problem}
           onClick={() => {
             changePost(post.id, { text: draft.text, image: draft.image, ...when });
             close();

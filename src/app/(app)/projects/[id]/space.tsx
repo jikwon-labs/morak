@@ -24,6 +24,7 @@ import {
   Link2,
   House,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
@@ -36,34 +37,34 @@ import { ChannelMark } from "@/app/ui/channel";
 import { stamp } from "@/lib/studio";
 import { change } from "./actions";
 import { useVisit } from "./use-visit";
-import { SpaceContext, type Props, type Run, useSpace, Action, Form, title, field, panel, row, muted } from "./shared";
+import { SpaceContext, type Props, type Run, useSpace, Action, Form, Newest, title, field, panel, row, muted } from "./shared";
+import { pageNames, pageOf, type Page } from "./pages";
 import { Drafts, Calendar, Editor, Past } from "./posts";
 import { Notes, Config, Account, Member, Team, Links } from "./settings";
 import { Stats, Insight, ProviderPage, Connect } from "./analysis";
 
-const pages = {
-  inbox: ["댓글·메시지", MessagesSquare],
-  campaigns: ["광고와 협업", Megaphone],
-  home: ["프로젝트", House],
-  drafts: ["초안 검토", FileCheck2],
-  materials: ["소재함", Inbox],
-  excluded: ["제외한 콘텐츠", Archive],
-  calendar: ["캘린더", CalendarDays],
-  past: ["지난 게시물", History],
-  write: ["직접 작성", SquarePen],
-  stats: ["통계", ChartColumn],
-  ga4: ["GA4", Globe],
-  gsc: ["Search Console", Search],
-  advice: ["인사이트", Lightbulb],
-  links: ["추적 링크", Link2],
-  threads: ["스레드", AtSign],
-  instagram: ["인스타그램", Camera],
-  member: ["팀원 활동", UserRound],
-  memory: ["AI 메모리", Brain],
-  settings: ["프로젝트 설정", Settings],
-  account: ["계정 설정", CircleUserRound],
-} as const;
-type Page = keyof typeof pages;
+const icons: Record<Page, LucideIcon> = {
+  inbox: MessagesSquare,
+  campaigns: Megaphone,
+  home: House,
+  drafts: FileCheck2,
+  materials: Inbox,
+  excluded: Archive,
+  calendar: CalendarDays,
+  past: History,
+  write: SquarePen,
+  stats: ChartColumn,
+  ga4: Globe,
+  gsc: Search,
+  advice: Lightbulb,
+  links: Link2,
+  threads: AtSign,
+  instagram: Camera,
+  member: UserRound,
+  memory: Brain,
+  settings: Settings,
+  account: CircleUserRound,
+};
 function BellMenu({ id }: { id: string }) {
   const { s, personal } = useSpace();
   const ordered = useStableRows(s.notices);
@@ -71,38 +72,44 @@ function BellMenu({ id }: { id: string }) {
   return (
     <>
       <button
+        type="button"
         className="relative ml-auto rounded-lg p-2.5 hover:bg-hover md:-mr-2.5"
-        aria-label={"알림 " + unread + "개"}
+        aria-label={"알림, 읽지 않음 " + unread + "개"}
         popoverTarget={id}
         onClick={ordered.reset}
       >
         <Bell className="size-5" />
-        {!!unread && <span className="absolute top-2 right-2 size-2 rounded-full bg-danger" />}
+        {!!unread && <span aria-hidden className="absolute top-2 right-2 size-2 rounded-full bg-danger" />}
       </button>
       <div
         id={id}
         popover="auto"
+        role="dialog"
+        aria-label="알림 목록"
         className="fixed inset-auto top-14 right-3 z-40 max-h-[70dvh] w-[min(24rem,94vw)] overflow-auto rounded-xl border border-line-strong bg-side p-4 text-body shadow-box"
       >
         <div className={row + " justify-between"}>
           <h2 className="mr-auto">알림</h2>
-          <button className={quietButton + " disabled:opacity-50"} onClick={ordered.reset} disabled={!ordered.reordered}>최신순</button>
+          <Newest list={ordered} />
           <Action op="읽음">모두 읽음</Action>
         </div>
         {!s.notices.length && <p className="py-6 text-muted">새 알림이 없습니다.</p>}
-        {ordered.rows.map((n) => (
-          <Link
-            key={n.id}
-            href={"?view=" + n.page}
-            onClick={() => document.getElementById(id)?.hidePopover()}
-            className="mt-2 block border-t border-line py-2 font-normal hover:text-ink"
-          >
-            <span className="mb-1 block text-xs text-muted">
-              {n.topic} · {stamp(n.at)}
-            </span>
-            {n.text}
-          </Link>
-        ))}
+        <ul>
+          {ordered.rows.map((n) => (
+            <li key={n.id}>
+              <Link
+                href={"?view=" + n.page}
+                onClick={() => document.getElementById(id)?.hidePopover()}
+                className="mt-2 block border-t border-line py-2 font-normal hover:text-ink"
+              >
+                <span className="mb-1 block text-xs text-muted">
+                  {n.topic} · {stamp(n.at)}
+                </span>
+                {n.text}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </div>
     </>
   );
@@ -110,8 +117,8 @@ function BellMenu({ id }: { id: string }) {
 export function StudioApp(props: Props) {
   const { brand: b, s, projects, view, members, accounts, version } = props;
   const [excluding, optimistic] = useOptimistic<string | undefined, string>(undefined, (_, id) => id);
-  const page = Object.hasOwn(pages, view) ? (view as Page) : "home";
-  const [label, Icon] = pages[page];
+  const page = pageOf(view);
+  const Icon = icons[page];
   const name = (id: string) => members.find((m) => m.person === id)?.label ?? (id === "system" ? "자동화" : "이전 팀원");
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -123,11 +130,12 @@ export function StudioApp(props: Props) {
     }, 60000);
     return () => clearInterval(interval);
   }, [page, router]);
-  const [toast, setToast] = useState<{ message: string; error: boolean }>();
-
+  /** 알림 창이 사라진(faded) 뒤에도 마지막 결과를 글로 남긴다. 화면을 늦게 읽는 도구도 결과를 알 수 있다. */
+  const [toast, setToast] = useState<{ message: string; error: boolean; faded?: boolean }>();
+  const shown = pending || !toast?.faded;
   useEffect(() => {
-    if (!toast || toast.error) return;
-    const timer = setTimeout(() => setToast(undefined), 4500);
+    if (!toast || toast.error || toast.faded) return;
+    const timer = setTimeout(() => setToast({ ...toast, faded: true }), 4500);
     return () => clearTimeout(timer);
   }, [toast]);
   const run: Run = (op, data = {}, success) =>
@@ -148,8 +156,8 @@ export function StudioApp(props: Props) {
       }
     });
   const item = (v: Page, count?: number) => ({
-    label: pages[v][0],
-    icon: pages[v][1],
+    label: pageNames[v],
+    icon: icons[v],
     href: "/projects/" + b.id + "?view=" + v,
     current: v === page,
     count,
@@ -176,7 +184,7 @@ export function StudioApp(props: Props) {
           ...item(v),
           icon: undefined,
           mark: <ChannelMark channel={v === "threads" ? "스레드" : "인스타그램"} />,
-          status: account ? (account.problem ? "error" : "ok") : undefined,
+          status: account ? (account.problem ? "error" : "ok") : "off",
         };
       }),
     },
@@ -229,13 +237,13 @@ export function StudioApp(props: Props) {
             bar={
               <>
                 <Icon className="size-4 text-muted" />
-                {page === "home" ? b.name : label}
+                {page === "home" ? b.name : pageNames[page]}
                 <BellMenu id="desk-bell" />
               </>
             }
           >
             <div key={page} className="space-y-5">
-              {s.paused && <p className="text-warn">전체 예약 게시가 일시정지됐습니다.</p>}
+              {s.paused && <p role="status" className="text-warn">전체 예약 게시가 일시정지됐습니다.</p>}
               {props.connectError && (
                 <p role="alert" className="text-danger">
                   계정을 연결하지 못했습니다. 권한을 모두 허용했는지 확인하고 다시 연결해 주세요.
@@ -249,15 +257,18 @@ export function StudioApp(props: Props) {
         {(pending || toast) && (
           <div
             role={toast?.error ? "alert" : "status"}
+            aria-label={pending ? undefined : "마지막 작업 결과"}
             className={
-              "fixed top-16 right-4 z-50 flex min-h-10 w-[min(24rem,calc(100vw-2rem))] items-start gap-4 rounded-xl border border-line-strong bg-hover px-4 py-2 shadow-box md:top-2 md:right-16 " +
-              (toast?.error ? "text-danger" : "text-ink")
+              shown ? "fixed top-16 right-4 z-50 flex min-h-10 w-[min(24rem,calc(100vw-2rem))] items-start gap-4 rounded-xl border border-line-strong bg-hover px-4 py-2 shadow-box md:top-2 md:right-16 " +
+              (toast?.error ? "text-danger" : "text-ink") : "sr-only"
             }
           >
             <span key={pending ? "pending" : toast?.message} className="max-h-24 min-w-0 flex-1 overflow-y-auto">{pending ? "처리 중…" : toast?.message}</span>
-            <button className={"mt-1 shrink-0 " + (pending ? "invisible" : "")} disabled={pending} onClick={() => setToast(undefined)} aria-label="닫기">
-              <X size={16} />
-            </button>
+            {shown && (
+              <button type="button" className={"mt-1 shrink-0 " + (pending ? "invisible" : "")} disabled={pending} onClick={() => setToast(undefined)} aria-label="결과 닫기">
+                <X size={16} />
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -300,8 +311,8 @@ function Home() {
                   </Action>
                 }
               >
-                <textarea name="story" placeholder="만들면서 겪은 일" className={field} />
-                <textarea name="feedback" placeholder="기억에 남는 사용자 반응" className={field} />
+                <textarea name="story" aria-label="만들면서 겪은 일" placeholder="만들면서 겪은 일" className={field} />
+                <textarea name="feedback" aria-label="기억에 남는 사용자 반응" placeholder="기억에 남는 사용자 반응" className={field} />
               </Form>
             </>
           ) : step === 3 ? (

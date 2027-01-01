@@ -256,6 +256,7 @@ function DeleteProject() {
             <button
               type="submit"
               disabled={!matches}
+              title={matches ? undefined : "프로젝트 이름을 똑같이 입력해 주세요."}
               className="inline-flex min-h-11 items-center rounded-lg bg-danger px-3.5 font-medium text-page disabled:opacity-40 sm:min-h-8"
             >
               프로젝트 삭제

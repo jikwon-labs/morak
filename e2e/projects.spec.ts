@@ -796,8 +796,8 @@ test("소유자가 Claude와 OpenAI, Codex 연결을 교체해도 원문은 보�
     await expect(panel.getByText(/MORAK_CODEX_IMAGE/)).toBeVisible();
     await expect(save).toBeDisabled();
   }
-  page.once("dialog", (dialog) => dialog.accept());
   await panel.getByRole("button", { name: "연결 삭제" }).click();
+  await panel.getByRole("button", { name: "연결 삭제 확인" }).click();
   await expect(panel.getByText("AI 연결 · 등록 전")).toBeVisible();
 });
 

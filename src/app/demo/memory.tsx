@@ -62,7 +62,7 @@ export function MemoryPage() {
                 ) : (
                   <div className="flex items-start gap-1">
                     <div className="mr-auto min-w-0">
-                      <p className="text-base text-ink">{memory.text}</p>
+                      <p id={`text-${memory.id}`} className="text-base text-ink">{memory.text}</p>
                       {memory.reason && <p className="mt-0.5">{memory.reason}</p>}
                       {memory.note && <p className="mt-0.5 whitespace-pre-line">메모: {memory.note}</p>}
                       <p className="mt-1 text-muted">
@@ -78,6 +78,7 @@ export function MemoryPage() {
                         ) : (
                           <button
                             type="button"
+                            aria-describedby={`text-${memory.id}`}
                             onClick={() => {
                               addMaterial({ kind: "사용자 피드백", text: `자주 받는 질문: ${memory.text}` });
                               setSavedIds([...savedIds, memory.id]);
@@ -133,7 +134,7 @@ function MemoryForm({ initial, hint, onSave, onCancel }: FormProps) {
         <button type="button" onClick={onCancel} className={quietButton}>
           취소
         </button>
-        <button type="submit" disabled={!text.trim()} className={primaryButton}>
+        <button type="submit" disabled={!text.trim()} title={text.trim() ? undefined : "기억할 내용을 입력해 주세요."} className={primaryButton}>
           저장
         </button>
       </div>

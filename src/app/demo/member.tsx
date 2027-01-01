@@ -37,7 +37,7 @@ export function MemberActivity() {
               const post = posts.find((other) => other.id === postId);
               return (
                 <li key={time}>
-                  <button type="button" disabled={!post} onClick={() => setOpenId(postId)} className="flex w-full gap-3 px-1 py-3 text-left transition-colors enabled:hover:bg-hover">
+                  <button type="button" disabled={!post} title={post ? undefined : "예약이 취소되어 열 수 없습니다."} onClick={() => setOpenId(postId)} className="flex w-full gap-3 px-1 py-3 text-left transition-colors enabled:hover:bg-hover">
                     <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-3">

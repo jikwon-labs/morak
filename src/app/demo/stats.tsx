@@ -205,7 +205,7 @@ export function Stats() {
       {together && posts.length > 0 && (
         <>
           <h2 className="mt-10 px-1 font-medium">채널 비교</h2>
-          <table className="mt-3 w-full border-y border-line [overflow-wrap:normal] tabular-nums">
+          <table aria-label="채널 비교" className="mt-3 w-full border-y border-line [overflow-wrap:normal] tabular-nums">
             <thead className="text-muted">
               <tr>
                 <th scope="col" className="px-1 py-2.5 text-left font-normal">채널</th>

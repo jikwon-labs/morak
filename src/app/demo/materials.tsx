@@ -73,7 +73,7 @@ export function Materials() {
               }}
             />
           </label>
-          <button type="submit" disabled={!text.trim()} className={primaryButton}>
+          <button type="submit" disabled={!text.trim()} title={text.trim() ? undefined : "소재 메모를 입력해 주세요."} className={primaryButton}>
             소재 저장
           </button>
         </div>
@@ -88,17 +88,17 @@ export function Materials() {
             <div className="flex items-center gap-2 text-muted">
               <span className="font-medium text-body">{material.kind}</span>
               {material.when}
-              <button type="button" aria-label="소재 삭제" onClick={() => removeMaterial(material.id)} className={`${quietButton} -mr-3 ml-auto border-transparent px-2`}>
+              <button type="button" aria-label="소재 삭제" aria-describedby={`text-${material.id}`} onClick={() => removeMaterial(material.id)} className={`${quietButton} -mr-3 ml-auto border-transparent px-2`}>
                 <X aria-hidden className="size-4" />
               </button>
             </div>
-            <p className="mt-1 text-base leading-relaxed whitespace-pre-line text-ink">{material.text}</p>
+            <p id={`text-${material.id}`} className="mt-1 text-base leading-relaxed whitespace-pre-line text-ink">{material.text}</p>
             {material.image && <Image unoptimized src={material.image} alt="소재 스크린샷" width={240} height={150} className="mt-3 h-32 w-auto rounded-lg object-cover" />}
             {material.state ? (
               <DraftProgress done={material.state === "done"} className="mt-3 min-h-11 sm:min-h-8" />
             ) : (
               <div className="mt-3">
-                <button type="button" onClick={() => makeDraft(material.id)} className={`${quietButton} gap-1.5`}>
+                <button type="button" aria-describedby={`text-${material.id}`} onClick={() => makeDraft(material.id)} className={`${quietButton} gap-1.5`}>
                   <Sparkles aria-hidden className="size-4" />
                   초안 만들기
                 </button>

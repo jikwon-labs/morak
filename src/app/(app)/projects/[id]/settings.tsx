@@ -4,12 +4,13 @@ import Link from "next/link";
 import { CadenceFields } from "@/app/ui/cadence";
 import { useStableRows } from "@/app/ui/stable-rows";
 import { quietButton } from "@/app/styles";
+import { firstLine } from "@/lib/calendar-notice";
 import { noteAnchor, promotion } from "@/lib/promotion";
 import { MOODS } from "@/lib/project-input";
 import { cadenceSource, projectSource, channels, stamp, topics, addDays, dateOf, kindLabel, postStatusLabel, type Note } from "@/lib/studio";
 import { RevenuePanel, LinkRevenue } from "./revenue-panel";
 import { Picture, Media } from "./media";
-import { useSpace, Action, Copy, Form, panel, title, row, field, muted, sub } from "./shared";
+import { twins, useSpace, Action, Button, Card, Copy, Form, Newest, panel, title, row, field, muted, sub } from "./shared";
 import { AiSettings } from "./ai-settings";
 import { SeriesPlanner } from "./series";
 import { Milestones } from "./milestones";
@@ -43,6 +44,7 @@ function NoteEditor({ memory, item, done }: { memory: boolean; item?: Note; done
       <textarea
         rows={3}
         name="text"
+        aria-label={memory ? "지킬 내용" : "소재 내용"}
         className={field}
         defaultValue={item?.text}
         placeholder={
@@ -56,7 +58,7 @@ function NoteEditor({ memory, item, done }: { memory: boolean; item?: Note; done
       )}
       {!memory && item && promotion(item.text, item.at) && <p className={muted}>일정을 바꾸면 이 소재로 예약한 글은 초안으로 돌아갑니다. 본문과 이미지를 다시 확인해 주세요.</p>}
       {memory ? (
-        <input name="reason" defaultValue={item?.reason} placeholder="이유 또는 근거 (선택)" className={field} />
+        <input name="reason" aria-label="이유 또는 근거 (선택)" defaultValue={item?.reason} placeholder="이유 또는 근거 (선택)" className={field} />
       ) : (
         <Media image={image} onBusy={setUploading} onChange={set} />
       )}
@@ -85,6 +87,8 @@ export function Notes({ memory = false }: { memory?: boolean }) {
   const [channel, pick] = useState("스레드");
   const list = memory ? s.memory : s.notes;
   const ordered = useStableRows(list, String(memory));
+  const nameOf = (n: Note) => kindLabel(n.kind) + " · " + firstLine(n.text);
+  const twin = twins(ordered.rows, nameOf);
   return (
     <>
       <h1 className={title}>{memory ? "AI 메모리" : "소재함"}</h1>
@@ -101,15 +105,15 @@ export function Notes({ memory = false }: { memory?: boolean }) {
       {!memory && <Milestones />}
       {memory &&
         s.suggestions?.map((n) => (
-          <section className={panel} key={n.id}>
+          <Card as="section" name={"AI 제안 · " + firstLine(n.text) + twins(s.suggestions ?? [], (n) => firstLine(n.text))(n)} key={n.id}>
             <h2>AI가 제안한 문구 수정 규칙 · {n.reason}</h2>
             <Form op="메모리 저장" data={{ kind: n.kind, reason: n.reason, id: n.id }} button="메모리에 반영">
-              <textarea className={field} name="text" defaultValue={n.text} />
+              <textarea className={field} name="text" aria-label="제안한 규칙" defaultValue={n.text} />
             </Form>
             <Action op="제안 삭제" data={{ id: n.id }}>
               제안 닫기
             </Action>
-          </section>
+          </Card>
         ))}
       {!memory && brand.owner && (
         <details className={panel}>
@@ -120,16 +124,17 @@ export function Notes({ memory = false }: { memory?: boolean }) {
               type="url"
               name="url"
               required
+              aria-label="피드 주소"
               placeholder="https://github.com/org/repo/releases.atom"
             />
           </Form>
           {s.feeds.map((url) => (
-            <div key={url} className={row}>
+            <Card as="div" name={url} key={url} className={row}>
               {url}
               <Action op="피드 삭제" data={{ text: url }}>
                 삭제
               </Action>
-            </div>
+            </Card>
           ))}
         </details>
       )}
@@ -143,14 +148,14 @@ export function Notes({ memory = false }: { memory?: boolean }) {
           </select>
         </label>
       )}
-      <button className={quietButton + " disabled:opacity-50"} disabled={!ordered.reordered} onClick={ordered.reset}>최신순</button>
+      <Newest list={ordered} />
       {!list.length && <p className={muted}>{memory ? "아직 저장한 내용이 없습니다." : "아직 저장한 소재가 없습니다."}</p>}
       {ordered.rows.map((n) => (
-        <article key={n.id} className={panel}>
+        <Card key={n.id} name={nameOf(n) + twin(n)}>
           {edit === n.id ? (
             <>
               <NoteEditor memory={memory} item={n} done={() => set("")} />
-              <button onClick={() => set("")}>취소</button>
+              <button type="button" onClick={() => set("")}>취소</button>
             </>
           ) : (
             <>
@@ -164,9 +169,7 @@ export function Notes({ memory = false }: { memory?: boolean }) {
                 {n.editor && " · 수정 " + name(n.editor) + " " + stamp(n.updated!)}
               </p>
               <div className={row}>
-                <button className={quietButton} onClick={() => set(n.id)}>
-                  수정
-                </button>
+                <Button onClick={() => set(n.id)}>수정</Button>
                 <Action op={memory ? "메모리 삭제" : "소재 삭제"} data={{ id: n.id }}>
                   삭제
                 </Action>
@@ -176,16 +179,14 @@ export function Notes({ memory = false }: { memory?: boolean }) {
                   </Action>
                 )}
                 {!memory && !promotion(n.text, noteAnchor(n)) && (
-                  <button className={quietButton} aria-expanded={launching === n.id} onClick={() => launch(launching === n.id ? "" : n.id)}>
-                    출시 글 묶음
-                  </button>
+                  <Button aria-expanded={launching === n.id} onClick={() => launch(launching === n.id ? "" : n.id)}>출시 글 묶음</Button>
                 )}
               </div>
               {!memory && !promotion(n.text, noteAnchor(n)) && <Repurpose id={n.id} />}
               {launching === n.id && <LaunchForm id={n.id} channel={channel} close={() => launch("")} />}
             </>
           )}
-        </article>
+        </Card>
       ))}
     </>
   );
@@ -196,13 +197,13 @@ export function Team() {
     <section className="space-y-4">
       <h2 className={sub}>팀원</h2>
       {members.map((m) => (
-        <div className={row} key={m.person}>
+        <Card as="div" name={m.label} className={row} key={m.person}>
           <Link href={"?view=member&member=" + m.person} className="mr-auto underline">
             {m.label}
             {m.email !== m.label && " · " + m.email}
           </Link>
           {m.owner ? "소유자" : brand.owner && <Action op="팀원 제외" data={{ id: m.person }} />}
-        </div>
+        </Card>
       ))}
       {brand.owner && (
         <>
@@ -210,14 +211,14 @@ export function Team() {
             초대한 사람은 등록한 이메일의 Google 계정으로 7일 안에 참여할 수 있습니다. 초대 링크를 직접 보내 주세요.
           </p>
           <Form op="초대" button="초대 링크 만들기" reset>
-            <input name="email" type="email" className={field} required placeholder="팀원 이메일" />
+            <input name="email" type="email" aria-label="팀원 이메일" className={field} required placeholder="팀원 이메일" />
           </Form>
           {invites.map((i) => (
-            <div className={row} key={i.token}>
+            <Card as="div" name={i.email + " 초대"} className={row} key={i.token}>
               <span className="mr-auto">{i.email}</span>
               <Copy path={"/join/" + i.token} />
               <Action op="초대 취소" data={{ id: i.token }} />
-            </div>
+            </Card>
           ))}
         </>
       )}
@@ -263,6 +264,7 @@ export function Config() {
               <input
                 className={field + " flex-1"}
                 name="font"
+                aria-label="브랜드 글꼴 메모"
                 defaultValue={s.typeface}
                 placeholder="브랜드 글꼴 메모"
                 maxLength={60}
@@ -305,7 +307,7 @@ export function Config() {
         <h2 className={sub}>게시 주기</h2>
         {!worker && <p className="text-warn">자동 작업이 설정되지 않았습니다. 초안 만들기와 예약 관리는 직접 할 수 있습니다.</p>}
         <Form op="게시 주기" source={cadenceSource(s)} data={{ cadence: JSON.stringify(cadence) }} button="주기 저장">
-          <fieldset disabled={!b.owner}>
+          <fieldset disabled={!b.owner} title={b.owner ? undefined : "게시 주기는 소유자만 바꿀 수 있습니다."}>
             <CadenceFields cadence={cadence} set={(v) => set(v.cadence)} />
             <label className="mt-3 block">
               첫 게시 시각 (한국 시간, 이후 4시간 간격)
@@ -322,7 +324,7 @@ export function Config() {
           <summary className="disclosure text-danger">프로젝트 삭제</summary>
           <Form op="프로젝트 삭제" button="영구 삭제" danger>
             <p>예약과 게시 기록도 삭제됩니다. 되돌릴 수 없습니다. 확인을 위해 {b.name} 이름을 그대로 입력해 주세요.</p>
-            <input name="name" className={field} required autoComplete="off" placeholder={b.name} />
+            <input name="name" aria-label="삭제 확인용 이름 입력" className={field} required autoComplete="off" placeholder={b.name} />
           </Form>
         </details>
       )}
@@ -362,20 +364,23 @@ export function Account() {
               <input
                 type="email"
                 name="email"
+                aria-label="결과 메일을 받을 이메일"
                 className={field}
                 required
                 defaultValue={p?.email}
                 placeholder="수신 이메일"
               />
               <h2>메일 받을 프로젝트</h2>
-              {projects.map((b) => (
-                <label className={row} key={b.id}>
-                  <input type="checkbox" name="projects" value={b.id} defaultChecked={p?.projects.includes(b.id)} />
-                  {b.name}
-                </label>
-              ))}
+              <div role="group" aria-label="메일 받을 프로젝트" className="space-y-3">
+                {projects.map((b) => (
+                  <label className={row} key={b.id}>
+                    <input type="checkbox" name="projects" value={b.id} defaultChecked={p?.projects.includes(b.id)} />
+                    {b.name}
+                  </label>
+                ))}
+              </div>
               <h2>알림 받을 항목</h2>
-              <div className={row}>
+              <div role="group" aria-label="알림 받을 항목" className={row}>
                 {topics.map((t) => (
                   <label key={t} className={row}>
                     <input type="checkbox" name="topics" value={t} defaultChecked={p?.topics.includes(t)} />
@@ -408,16 +413,17 @@ export function Links() {
       <RevenuePanel />
       <section className={panel}>
         <Form op="링크 추가" button="링크 만들기" reset>
-          <input className={field} name="kind" required placeholder="링크 이름" />
+          <input className={field} name="kind" aria-label="링크 이름" required placeholder="링크 이름" />
           <input
             className={field}
             name="url"
+            aria-label="연결할 주소"
             required
             type="url"
             defaultValue={brand.link_url ?? ""}
             placeholder="https://"
           />
-          <select className={field} name="channel">
+          <select className={field} name="channel" aria-label="링크를 올릴 채널">
             {channels.map((c) => (
               <option key={c}>{c}</option>
             ))}
@@ -435,7 +441,7 @@ export function Links() {
         <Copy path={"/profile/" + brand.id} />
       </div>
       {links.map((l) => (
-        <article key={l.id} className={panel}>
+        <Card key={l.id} name={l.label + twins(links, (l) => l.label)(l)}>
           <h2>
             {l.label} · 클릭 {l.clicks}회 {l.listed && "· 공개"}
           </h2>
@@ -448,7 +454,7 @@ export function Links() {
             <Copy path={"/r/" + l.id} />
             {l.revenue.length ? <span className={muted}>서버 확인 내역이 있어 삭제할 수 없습니다.</span> : <Action op="링크 삭제" data={{ id: l.id }} />}
           </div>
-        </article>
+        </Card>
       ))}
     </>
   );

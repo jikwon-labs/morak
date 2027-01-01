@@ -8,7 +8,7 @@ import { fitWords } from "@/lib/wrap";
 import { quietButton } from "@/app/styles";
 import { maxImages, maxVideoBytes } from "@/lib/post-check";
 import type { Content } from "@/lib/studio";
-import { useSpace, row, field, muted } from "./shared";
+import { Button, Card, useSpace, row, field, muted } from "./shared";
 
 async function jpeg(file?: File, headline = "", color = "") {
   const canvas = document.createElement("canvas");
@@ -137,12 +137,10 @@ export function Media({
             ) : <div className="h-full rounded-lg bg-hover" />}
             {active && <span role="status" className="absolute inset-x-0 bottom-0 rounded bg-page/90 p-2 text-center">{status}</span>}
           </div>
-          <button type="button" className={quietButton} disabled={!!active} onClick={() => onChange?.("")}>
-            이미지 삭제
-          </button>
+          <Button why={active && "이미지를 저장하고 있습니다."} onClick={() => onChange?.("")}>이미지 삭제</Button>
         </>
       ) : (
-        <fieldset disabled={!!active} className={row}>
+        <fieldset disabled={!!active} title={active && "이미지를 저장하고 있습니다."} className={row}>
           <label className={quietButton + " cursor-pointer gap-1.5"}>
             <ImagePlus aria-hidden className="size-4" />
             이미지 업로드
@@ -180,17 +178,15 @@ export function Media({
                   onChange={(e) => setHeadline(e.target.value)} placeholder="카드에 넣을 문구를 적어 주세요" />
               </label>
               <p className={muted}>본문은 그대로 둡니다. 배경을 고르면 카드 한 장이 추가됩니다.</p>
-              <div className={row}>
+              <div role="group" aria-label="카드 배경" className={row}>
                 {["다크", "라이트", "컬러"].map((look, i) => (
-                  <button
+                  <Button
                     key={look}
-                    disabled={!headline.trim()}
-                    type="button"
-                    className={quietButton}
+                    why={!headline.trim() && "카드에 넣을 문구를 적어 주세요."}
                     onClick={() => upload([], ["#15161a", "#fafafa", s.brandColor ?? "#5e6ad2"][i])}
                   >
                     {look}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -208,7 +204,7 @@ export function attachments(c: Content) {
 
 export function MediaPreview({ content }: { content: Content }) {
   if (content.video)
-    return <video className="max-h-96 w-full rounded-lg bg-black" src={"/video/" + content.video} controls playsInline preload="metadata" />;
+    return <video aria-label="첨부 동영상" className="max-h-96 w-full rounded-lg bg-black" src={"/video/" + content.video} controls playsInline preload="metadata" />;
   return (
     <div className="flex gap-2 overflow-x-auto">
       {attachments(content).map(({ image, alt }, index) => (
@@ -283,13 +279,13 @@ export function PostMedia({ content, update, uploading, onBusy }: {
     return (
       <div className="space-y-2">
         <MediaPreview content={content} />
-        <button className={quietButton} type="button" onClick={() => update({ video: undefined })}>동영상 삭제</button>
+        <Button onClick={() => update({ video: undefined })}>동영상 삭제</Button>
       </div>
     );
   return (
-    <fieldset disabled={uploading} className="min-w-0 space-y-3">
+    <fieldset disabled={uploading} title={uploading ? "첨부 파일을 저장하고 있습니다." : undefined} className="min-w-0 space-y-3">
       {displayed.map(({ image, alt }, i) => (
-        <div key={image || "card"} className="space-y-2">
+        <Card as="div" key={image || "card"} name={i + 1 + "번째 이미지"} className="space-y-2">
           <div className="relative h-[250px] w-[200px] max-w-full">
             {image ? <Picture src={image} alt={alt} /> : <div className="h-full rounded-lg bg-hover" />}
             {i >= images.length && <span role="status" className="absolute inset-x-0 bottom-0 rounded bg-page/90 p-2 text-center">이미지 저장 중</span>}
@@ -303,13 +299,13 @@ export function PostMedia({ content, update, uploading, onBusy }: {
             {displayed.length > 1 && (
               <>
                 <span className={muted}>{i + 1} / {displayed.length}</span>
-                <button className={quietButton} type="button" disabled={!i} onClick={() => move(i, -1)}>앞으로</button>
-                <button className={quietButton} type="button" disabled={i === images.length - 1} onClick={() => move(i, 1)}>뒤로</button>
+                <Button why={!i && "맨 앞입니다."} onClick={() => move(i, -1)}>앞으로</Button>
+                <Button why={i === images.length - 1 && "맨 뒤입니다."} onClick={() => move(i, 1)}>뒤로</Button>
               </>
             )}
-            <button className={quietButton} type="button" onClick={() => change(images.filter((_, j) => i !== j))}>이미지 삭제</button>
+            <Button onClick={() => change(images.filter((_, j) => i !== j))}>이미지 삭제</Button>
           </div>
-        </div>
+        </Card>
       ))}
       {images.length < maxImages && (
         <Media image="" text={content.text} onBusy={onBusy}

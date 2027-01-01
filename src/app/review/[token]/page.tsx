@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { primaryButton } from "@/app/styles";
 import { sentences } from "@/lib/studio";
-export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+export const metadata = { title: "콘텐츠 미리보기", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
 async function comment(token: string, line: number, form: FormData) {
   "use server";
   const sql = db();
@@ -32,12 +32,12 @@ export default async function Review({ params }: PageProps<"/review/[token]">) {
           alt={alt} className="h-auto w-full rounded-lg" />
       ))}
       {row.media?.video && (
-        <video className="max-h-96 w-full rounded-lg" controls playsInline preload="metadata" src={`/review/${token}/media/video`} />
+        <video aria-label="첨부 동영상" className="max-h-96 w-full rounded-lg" controls playsInline preload="metadata" src={`/review/${token}/media/video`} />
       )}
       {sentences(row.body).map((sentence, i) => (
-        <section className="space-y-2 rounded-xl border border-line p-4" key={i}>
+        <section aria-label={i + 1 + "번째 문장"} className="space-y-2 rounded-xl border border-line p-4" key={i}>
           <p className="text-lg text-ink">{sentence}</p>
-          <div className="h-24 overflow-y-auto space-y-2" tabIndex={0} aria-label="문장에 남긴 의견">
+          <div className="h-24 overflow-y-auto space-y-2" tabIndex={0} role="group" aria-label="문장에 남긴 의견">
             {comments
               .filter((c) => c.sentence === i)
               .map((c, j) => (
@@ -52,6 +52,7 @@ export default async function Review({ params }: PageProps<"/review/[token]">) {
               required
               maxLength={500}
               className="min-w-0 flex-1 rounded-lg bg-raised px-3"
+              aria-label="이 문장에 의견 남기기"
               placeholder="이 문장에 의견 남기기"
             />
             <button className={primaryButton}>등록</button>

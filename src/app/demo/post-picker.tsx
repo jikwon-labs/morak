@@ -57,6 +57,7 @@ export function PostPicker({ batch, editing = false, cards = false }: { batch: B
             return (
               <li
                 key={post.id}
+                id={`post-${post.id}`}
                 aria-label={post.approach}
                 className={`flex flex-col rounded-xl border bg-raised p-4 sm:last:odd:col-span-full ${isEditing ? "sm:col-span-full" : ""} ${status === "approved" ? "border-ok/60" : "border-line-strong"} ${status === "dropped" ? "opacity-60" : ""}`}
               >
@@ -69,7 +70,7 @@ export function PostPicker({ batch, editing = false, cards = false }: { batch: B
             );
           }
           return (
-            <li key={post.id} className={open ? "rounded-xl border border-line-strong bg-raised shadow-box" : ""}>
+            <li key={post.id} id={`post-${post.id}`} aria-label={post.approach} className={open ? "rounded-xl border border-line-strong bg-raised shadow-box" : ""}>
               <button
                 type="button"
                 aria-expanded={open}
@@ -121,6 +122,7 @@ export function PostPicker({ batch, editing = false, cards = false }: { batch: B
           <button
             type="button"
             disabled={waiting.some((post) => demo.changes[post.id]?.remaking)}
+            title={waiting.some((post) => demo.changes[post.id]?.remaking) ? "초안을 다시 만들고 있습니다." : undefined}
             onClick={() => setRemakingAll(true)}
             className={`${quietButton} mr-auto gap-1.5 disabled:opacity-60`}
           >
@@ -131,6 +133,7 @@ export function PostPicker({ batch, editing = false, cards = false }: { batch: B
         <button
           type="button"
           disabled={approved === 0}
+          title={approved === 0 ? "승인한 콘텐츠가 없습니다." : undefined}
           onClick={() => {
             set({ batch });
             router.push(batch === "first" ? "/demo/accounts" : "/demo/schedule");
@@ -153,7 +156,7 @@ function EditPost({ post, onSave }: { post: DemoPost; onSave: (change?: PostChan
         <button type="button" onClick={() => onSave()} className={quietButton}>
           취소
         </button>
-        <button type="button" disabled={!draft.text.trim()} onClick={() => onSave({ text: draft.text, image: draft.image })} className={primaryButton}>
+        <button type="button" disabled={!draft.text.trim()} title={draft.text.trim() ? undefined : "내용을 입력해 주세요."} onClick={() => onSave({ text: draft.text, image: draft.image })} className={primaryButton}>
           저장
         </button>
       </div>
@@ -213,7 +216,7 @@ function NoteForm({ label, placeholder, choices, initial = "", submit, required 
       </label>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {choices.map((text) => (
-          <button key={text} type="button" onClick={() => setNote(text)} className={`${quietButton} font-normal`}>
+          <button key={text} type="button" aria-pressed={note === text} onClick={() => setNote(text)} className={`${quietButton} font-normal`}>
             {text}
           </button>
         ))}
@@ -222,7 +225,7 @@ function NoteForm({ label, placeholder, choices, initial = "", submit, required 
         <button type="button" onClick={onCancel} className={quietButton}>
           취소
         </button>
-        <button type="submit" disabled={required && !note.trim()} className={primaryButton}>
+        <button type="submit" disabled={required && !note.trim()} title={required && !note.trim() ? label + "를 적어 주세요." : undefined} className={primaryButton}>
           {submit}
         </button>
       </div>
@@ -270,7 +273,7 @@ function ReadPost({ post: current, status, onEdit, onApprove, onDrop, reason, on
                   이전 초안
                 </button>
               )}
-              <button type="button" onClick={() => setForm("remake")} className={`${quietButton} -mr-3 gap-1.5 border-transparent px-2`}>
+              <button type="button" aria-describedby={`post-${post.id}`} onClick={() => setForm("remake")} className={`${quietButton} -mr-3 gap-1.5 border-transparent px-2`}>
                 <RefreshCw aria-hidden className="size-4" />
                 다시 만들기
               </button>
@@ -334,20 +337,20 @@ function ReadPost({ post: current, status, onEdit, onApprove, onDrop, reason, on
           </div>
         )}
         <div className={`mt-auto flex gap-2 pt-4 ${status || form ? "hidden" : ""}`}>
-          <button type="button" onClick={() => setForm("drop")} className={`${quietButton} mr-auto`}>
+          <button type="button" aria-describedby={`post-${post.id}`} onClick={() => setForm("drop")} className={`${quietButton} mr-auto`}>
             제외하기
           </button>
           {needsPhoto ? (
-            <button type="button" onClick={onEdit} className={`${primaryButton} gap-1.5`}>
+            <button type="button" aria-describedby={`post-${post.id}`} onClick={onEdit} className={`${primaryButton} gap-1.5`}>
               <ImagePlus aria-hidden className="size-4" />
               이미지 추가
             </button>
           ) : (
             <>
-              <button type="button" onClick={onEdit} className={quietButton}>
+              <button type="button" aria-describedby={`post-${post.id}`} onClick={onEdit} className={quietButton}>
                 수정하기
               </button>
-              <button type="button" disabled={Boolean(issue)} onClick={onApprove} className={primaryButton}>
+              <button type="button" disabled={Boolean(issue)} title={issue?.message} aria-describedby={issue ? undefined : `post-${post.id}`} onClick={onApprove} className={primaryButton}>
                 승인
               </button>
             </>

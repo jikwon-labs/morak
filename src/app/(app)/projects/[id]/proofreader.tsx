@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { quietButton } from "@/app/styles";
 import { checkFacts } from "@/lib/product-facts";
 import type { Suggestion } from "@/lib/quality";
 import { proofread } from "./quality-actions";
-import { useSpace, muted, row } from "./shared";
+import { firstLine } from "@/lib/calendar-notice";
+import { Button, Card, useSpace, muted, row } from "./shared";
 
+const empty = "먼저 본문을 입력해 주세요.";
 type Report = { text: string; error: string; suggestions: Suggestion[] };
 
 export function FactCheck({ text }: { text: string }) {
@@ -15,10 +16,7 @@ export function FactCheck({ text }: { text: string }) {
   const current = report?.text === text && report.version === version ? report : undefined;
   return (
     <div className="space-y-2">
-      <button type="button" className={quietButton} disabled={!text.trim()}
-        onClick={() => setReport({ text, version, items: checkFacts(text, brand, s) })}>
-        제품 정보 확인
-      </button>
+      <Button why={!text.trim() && empty} onClick={() => setReport({ text, version, items: checkFacts(text, brand, s) })}>제품 정보 확인</Button>
       {current && (
         <>
           <p className={muted}>가격, 출시 상태, 기능에 관한 표현을 서비스 설명과 소재함에서 찾습니다. 본문을 고친 뒤 다시 확인하세요.</p>
@@ -76,9 +74,9 @@ export function Proofreader({ text, onApply }: { text: string; onApply: (text: s
   return (
     <div className="space-y-2 text-sm wrap-anywhere">
       <FactCheck text={text} />
-      <button type="button" className={quietButton} disabled={!text.trim() || pending} onClick={check}>
+      <Button why={text.trim() ? pending && "본문을 검수하고 있습니다." : empty} onClick={check}>
         {pending ? "검수 중" : "맞춤법·광고 표시 검수"}
-      </button>
+      </Button>
       {!ai && <p className={muted}>제품 정보와 광고 표시는 지금 확인할 수 있습니다. 맞춤법 검사에는 AI 연결이 필요합니다.</p>}
       {current && !pending && (
         <>
@@ -87,7 +85,7 @@ export function Proofreader({ text, onApply }: { text: string; onApply: (text: s
           {current.suggestions.map((s) => {
             const tooLong = text.length - s.original.length + s.replacement.length > 6000;
             return (
-              <div key={s.original + (s.disclosure ? "-ad" : "")} className="space-y-1 border-t border-line pt-2">
+              <Card as="div" name={"제안 · " + firstLine(s.replacement)} key={s.original + (s.disclosure ? "-ad" : "")} className="space-y-1 border-t border-line pt-2">
                 <p>원문 · {s.original}</p>
                 <p>제안 · {s.replacement}</p>
                 <p className={muted}>이유 · {s.reason}</p>
@@ -97,11 +95,11 @@ export function Proofreader({ text, onApply }: { text: string; onApply: (text: s
                       공정위 추천·보증 심사지침 Ⅴ.6
                     </a>
                   )}
-                  <button type="button" className={quietButton} disabled={tooLong} onClick={() => apply(s)}>
+                  <Button why={tooLong && "적용하면 6000자를 넘습니다."} onClick={() => apply(s)}>
                     {tooLong ? "본문을 먼저 줄여 주세요" : "이 제안 적용"}
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
             );
           })}
           <p className={muted}>검수는 참고용입니다. 광고 표시가 필요한지는 실제 계약과 게시 내용을 함께 확인해 주세요.</p>

@@ -143,7 +143,7 @@ export function LineChart({
         <summary className="inline-block cursor-pointer px-1 text-muted underline decoration-line-strong underline-offset-4 hover:text-ink">
           표로 보기
         </summary>
-        <table className="mt-2 w-full border-y border-line tabular-nums">
+        <table aria-label={`날짜별 ${name}`} className="mt-2 w-full border-y border-line tabular-nums">
           <tbody>
             {[...points].reverse().map(({ date, value }) => (
               <tr

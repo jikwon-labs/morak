@@ -32,7 +32,7 @@ export function Results() {
           return (
             <li key={post.id} className="px-1 py-3">
               <div className="flex items-baseline gap-3">
-                <span className="shrink-0 font-medium text-ink">{post.approach}</span>
+                <span id={`post-${post.id}`} className="shrink-0 font-medium text-ink">{post.approach}</span>
                 <span className="min-w-0 truncate text-muted">{post.text.split("\n")[0]}</span>
                 <span className="ml-auto flex shrink-0 items-center gap-1.5 self-center">
                   {ICONS[status]}
@@ -46,7 +46,7 @@ export function Results() {
               {status === "실패" && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <p className="mr-auto">{post.channel} 응답 오류로 게시하지 못했습니다.</p>
-                  <button type="button" onClick={() => set(post.id, "게시됨")} className={quietButton}>
+                  <button type="button" aria-describedby={`post-${post.id}`} onClick={() => set(post.id, "게시됨")} className={quietButton}>
                     게시 재시도
                   </button>
                 </div>
@@ -54,10 +54,10 @@ export function Results() {
               {status === "확인 필요" && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <p className="mr-auto">SNS에서 게시 여부를 확인해 주세요.</p>
-                  <button type="button" onClick={() => set(post.id, "실패")} className={quietButton}>
+                  <button type="button" aria-describedby={`post-${post.id}`} onClick={() => set(post.id, "실패")} className={quietButton}>
                     미게시
                   </button>
-                  <button type="button" onClick={() => set(post.id, "게시됨")} className={quietButton}>
+                  <button type="button" aria-describedby={`post-${post.id}`} onClick={() => set(post.id, "게시됨")} className={quietButton}>
                     게시 확인
                   </button>
                 </div>

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { connection } from "next/server";
+export const metadata = { title: "링크 모음" };
 export default async function Profile({ params }: PageProps<"/profile/[id]">) {
   await connection();
   const { id } = await params;

@@ -2,11 +2,12 @@
 
 import { stamp } from "@/lib/studio";
 import { milestoneText } from "@/lib/milestones";
-import { Action, Form, field, muted, panel, row, useSpace } from "./shared";
+import { Action, Card, Form, field, muted, panel, row, twins, useSpace } from "./shared";
 
 export function Milestones() {
   const { s, brand, worker } = useSpace();
   const list = s.milestones ?? [];
+  const nameOf = (m: (typeof list)[number]) => `${m.metric} ${m.target}건 목표 · ${m.start} ~ ${m.end}`;
   const active = list.filter((m) => m.status === "달성" || m.status === "확인 중");
   if (!brand.owner && !active.length) return null;
   return (
@@ -32,9 +33,10 @@ export function Milestones() {
           <p className={muted}>{worker ? "매시간 자동으로 확인합니다." : "지금 집계를 눌러 최신 기록을 확인하세요."}</p>
         </div>
       )}
-      {active.map((m) => (
-        <article key={m.id} className="space-y-2 border-t border-line pt-3">
-          <h3>{m.metric} {m.target}건 목표 · {m.start} ~ {m.end}</h3>
+      {active.map((m) => {
+        const name = nameOf(m);
+        return <Card key={m.id} name={name + twins(active, nameOf)(m)} className="space-y-2 border-t border-line pt-3">
+          <h3>{name}</h3>
           {m.checked && <p className={muted}>{stamp(m.checked)} 기준 · {m.count}건</p>}
           {m.status === "달성" && <p>{milestoneText(m)}</p>}
           {brand.owner && (m.status === "달성" ? (
@@ -43,8 +45,8 @@ export function Milestones() {
               <label className={row}><input type="checkbox" name="confirm" required />공개할 수치를 확인했습니다.</label>
             </Form>
           ) : <Action op="목표 닫기" data={{ id: m.id }}>집계 중단</Action>)}
-        </article>
-      ))}
+        </Card>;
+      })}
       {list.length > active.length && (
         <details>
           <summary className="disclosure">지난 목표 {list.length - active.length}개</summary>

@@ -26,7 +26,8 @@ export function WritePost({ example, booking }: { example?: Draft; booking?: Wri
   const { channel, text, image, date, time } = writing;
   const draft: Draft = { channel, text, image };
   const { clash, freeTime } = useClash(writing);
-  const ready = Boolean(text.trim()) && issuesOf(draft).length === 0;
+  const problem = text.trim() ? issuesOf(draft)[0]?.message : "내용을 입력해 주세요.";
+  const unbooked = problem ?? (date <= TODAY || !time ? "내일 이후 날짜와 시간을 골라 주세요." : undefined);
   const change = (next: Partial<Writing>) => {
     const changed = { ...writing, ...next };
     setWriting(changed);
@@ -53,10 +54,10 @@ export function WritePost({ example, booking }: { example?: Draft; booking?: Wri
           <div className="mr-auto">
             <WhenFields date={date} time={time} min={TODAY} onChange={change} />
           </div>
-          <button type="button" disabled={!ready} onClick={() => save({ date: TODAY, time: "18:00" })} className={`${quietButton} disabled:opacity-60`}>
+          <button type="button" disabled={Boolean(problem)} title={problem} onClick={() => save({ date: TODAY, time: "18:00" })} className={`${quietButton} disabled:opacity-60`}>
             지금 게시
           </button>
-          <button type="button" disabled={!ready || date <= TODAY || !time} onClick={() => save({ date, time })} className={`${primaryButton} min-w-36`}>
+          <button type="button" disabled={Boolean(unbooked)} title={unbooked} onClick={() => save({ date, time })} className={`${primaryButton} min-w-36`}>
             {clash ? "그대로 예약하기" : "예약하기"}
           </button>
         </div>

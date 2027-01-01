@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { quietButton } from "@/app/styles";
 import { stamp } from "@/lib/studio";
-import { Action, muted, panel, row, useSpace } from "./shared";
+import { Action, Button, Card, muted, panel, row, useSpace, working } from "./shared";
 import { pageMaterials } from "./quality-actions";
 
 export function PageMaterials() {
@@ -24,12 +23,12 @@ export function PageMaterials() {
   function sentence(text: string) {
     const saved = s.notes.some((note) => note.text === text);
     return (
-      <div className={row + " justify-between border-t border-line pt-2"} key={text}>
+      <Card as="div" name={text} className={row + " justify-between border-t border-line pt-2"} key={text}>
         <p>{text}</p>
-        <Action op="페이지 문장 저장" disabled={saved || pending} data={{ text }}>
+        <Action op="페이지 문장 저장" why={saved ? "이미 소재함에 있습니다." : pending && working} data={{ text }}>
           {saved ? "저장됨" : "이 문장 저장"}
         </Action>
-      </div>
+      </Card>
     );
   }
   return (
@@ -40,11 +39,9 @@ export function PageMaterials() {
           <p className={muted}>{url}</p>
           <p className={muted}>처음 읽은 내용을 기준으로 가격, 출시 상태, 기능을 비교합니다. 직접 저장한 문장만 소재로 씁니다.</p>
           <div className={row}>
-            <button className={quietButton} type="button" disabled={pending || saving} onClick={read}>
-              {pending ? "읽는 중" : "서비스 페이지 읽기"}
-            </button>
+            <Button why={(pending || saving) && working} onClick={read}>{pending ? "읽는 중" : "서비스 페이지 읽기"}</Button>
             {page && brand.owner && (
-              <Action op="페이지 자동 확인" disabled={pending} data={{ enabled: page.watching ? "0" : "1" }}>
+              <Action op="페이지 자동 확인" why={pending && working} data={{ enabled: page.watching ? "0" : "1" }}>
                 {page.watching ? "자동 확인 끄기" : "매시간 자동 확인 켜기"}
               </Action>
             )}
@@ -57,20 +54,20 @@ export function PageMaterials() {
           <p className={muted}>마지막 확인 · {stamp(page.at)} · {page.watching ? worker ? "매시간 확인" : "자동 확인 대기 중 · 작업 서버를 확인해 주세요." : "수동 확인"}</p>
           {page.failed && <p role="alert">자동 확인에 실패해 마지막으로 읽은 내용을 보여 드립니다.</p>}
           {page.changes.map(({ kind, before, after }) => (
-            <article key={kind} className="space-y-2 rounded-lg border border-line p-3">
+            <Card key={kind} name={kind + " 변경 제안"} className="space-y-2 rounded-lg border border-line p-3">
               <h3 className="font-semibold">{kind} 변경 제안</h3>
               <p className={muted}>이전</p>
               {before.length ? before.map((line) => <p key={line}>{line}</p>) : <p>새로 추가된 내용입니다.</p>}
               <p className={muted}>현재</p>
               {after.length ? after.map(sentence) : <p>페이지에서 문장이 사라졌습니다. 실제 변경 여부를 확인하세요.</p>}
-              <Action op="변경 제안 닫기" data={{ kind }} disabled={pending}>제안 닫기</Action>
-            </article>
+              <Action op="변경 제안 닫기" data={{ kind }} why={pending && working}>제안 닫기</Action>
+            </Card>
           ))}
           <details className="space-y-2" open={!page.changes.length}>
             <summary className="disclosure">페이지에서 찾은 문장 {page.lines.length}개</summary>
             {page.lines.slice(0, limit).map(sentence)}
             {limit < page.lines.length && (
-              <button className={quietButton} type="button" onClick={() => setLimit(limit + 20)}>문장 더 보기</button>
+              <Button onClick={() => setLimit(limit + 20)}>문장 더 보기</Button>
             )}
           </details>
         </>

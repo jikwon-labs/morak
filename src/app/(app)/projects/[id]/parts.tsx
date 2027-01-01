@@ -1,9 +1,7 @@
 "use client";
-import { useState } from "react";
-import { quietButton } from "@/app/styles";
 import { POST_LIMITS, postLength, type Channel } from "@/lib/post-check";
 import { channels, type Part } from "@/lib/studio";
-import { Action, field, muted, row, useSpace } from "./shared";
+import { Action, Button, Card, Copy, field, muted, row, useSpace } from "./shared";
 
 const label = (channel: Channel, i: number) => i + 1 + (channel === "스레드" ? "번째 글" : "번째 카드");
 
@@ -18,33 +16,17 @@ function Quote({ quote, link }: { quote: string; link?: string }) {
   );
 }
 
-function CopyText({ text }: { text: string }) {
-  const [copied, set] = useState("");
-  return (
-    <button type="button" className={quietButton} onClick={async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-        set(text);
-      } catch {
-        window.prompt("본문 복사", text);
-      }
-    }}>
-      {copied === text ? "복사됨" : "본문 복사"}
-    </button>
-  );
-}
-
 export function PartsView({ channel, parts, link }: { channel: Channel; parts: Part[]; link?: string }) {
   return (
     <section aria-label={channel === "스레드" ? "연속 글" : "카드 문안"} className="space-y-3">
       {link && <p className={muted + " break-all"}>원문 · <a className="underline" href={link} target="_blank" rel="noreferrer">{link}</a></p>}
       <ol className="space-y-3">
         {parts.map((p, i) => (
-          <li key={i} className="space-y-2 rounded-lg border border-line p-3">
-            <div className={row + " justify-between"}><strong>{label(channel, i)}</strong><CopyText text={p.text} /></div>
+          <Card as="li" key={i} name={label(channel, i)} className="space-y-2 rounded-lg border border-line p-3">
+            <div className={row + " justify-between"}><strong>{label(channel, i)}</strong><Copy text={p.text}>본문 복사</Copy></div>
             <p className="whitespace-pre-wrap break-words text-base text-ink">{p.text}</p>
             <Quote quote={p.quote} link={link} />
-          </li>
+          </Card>
         ))}
       </ol>
       {channel === "인스타그램" && <p className={muted}>카드 문안은 이미지에 자동으로 들어가지 않습니다. 문안을 넣은 이미지를 순서대로 첨부해 주세요.</p>}
@@ -66,9 +48,9 @@ export function PartsEditor({ channel, parts, link, onChange }: {
         <li key={i} className="space-y-2 rounded-lg border border-line p-3">
           <div className={row}>
             <strong className="mr-auto">{label(channel, i)}</strong>
-            <button type="button" className={quietButton + " disabled:opacity-50"} disabled={!i} aria-label={label(channel, i) + " 위로"} onClick={() => move(i, i - 1)}>위로</button>
-            <button type="button" className={quietButton + " disabled:opacity-50"} disabled={i === parts.length - 1} aria-label={label(channel, i) + " 아래로"} onClick={() => move(i, i + 1)}>아래로</button>
-            <button type="button" className={quietButton + " disabled:opacity-50"} disabled={parts.length === 1} aria-label={label(channel, i) + " 빼기"} onClick={() => onChange(parts.filter((_, j) => j !== i))}>빼기</button>
+            <Button why={!i && "맨 앞입니다."} aria-label={label(channel, i) + " 위로"} onClick={() => move(i, i - 1)}>위로</Button>
+            <Button why={i === parts.length - 1 && "맨 뒤입니다."} aria-label={label(channel, i) + " 아래로"} onClick={() => move(i, i + 1)}>아래로</Button>
+            <Button why={parts.length === 1 && "하나는 남겨야 합니다."} aria-label={label(channel, i) + " 빼기"} onClick={() => onChange(parts.filter((_, j) => j !== i))}>빼기</Button>
           </div>
           <textarea aria-label={label(channel, i) + " 문안"} rows={4} maxLength={2200} className={field} value={p.text}
             onChange={(e) => onChange(parts.map((old, j) => (j === i ? { ...old, text: e.target.value } : old)))} />
