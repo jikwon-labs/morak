@@ -33,7 +33,8 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
   const changed = JSON.stringify(original) !== JSON.stringify(post);
   const latest = useRef(c);
   const [uploading, setUploading] = useState(false);
-  const [confirming, confirm] = useState(false);
+  /** 지금 게시를 확인하는 동안 사용자가 본 계정. 그사이 연결이 바뀌면 확인을 다시 받는다. */
+  const [confirmed, confirm] = useState<string>();
   const [saved, say] = useState(personal?.draft && !post ? "임시저장됨" : "");
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -47,7 +48,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
     const next = { ...latest.current, ...patch };
     latest.current = next;
     set(next);
-    confirm(false);
+    confirm(undefined);
     if (post) return;
     clearTimeout(timer.current);
     say("저장 중");
@@ -72,10 +73,11 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
   const clash = taken.find((p) => sameSlot(p, c));
   const free = clash && nextFreeTime(c, taken);
   const immediate = !chain && worker && !!ready && !immediateWarning && !problems.length && !pending && !uploading && !changed && !s.paused;
+  const confirming = !!ready && confirmed === ready.remote;
   const submit = (op: string) => {
     if (changed || uploading) return;
     clearTimeout(timer.current);
-    run(op, { id: post?.id ?? "", content: JSON.stringify(c), allow: clash ? "1" : "0" }, close);
+    run(op, { id: post?.id ?? "", content: JSON.stringify(c), allow: clash ? "1" : "0", account: confirmed ?? "" }, close);
   };
   return (
     <>
@@ -270,7 +272,7 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
             className={quietButton + " disabled:opacity-50"}
             disabled={!immediate}
             aria-expanded={confirming}
-            onClick={() => confirm(true)}
+            onClick={() => confirm(ready?.remote)}
           >
             지금 게시
           </button>
@@ -282,11 +284,11 @@ export function Editor({ post, close }: { post?: Post; close?: () => void }) {
             {clash ? "그대로 예약하기" : post ? "승인하고 예약" : "예약하기"}
           </button>
         </div>
-        {confirming && ready && (
+        {confirming && (
           <div role="group" aria-label="지금 게시 확인" className={row + " justify-end border-t border-line pt-3"}>
             <p className="text-ink">{channel} @{ready.handle}에 바로 올립니다.</p>
             <div className="flex gap-2">
-              <button className={quietButton} autoFocus onClick={() => confirm(false)}>
+              <button className={quietButton} autoFocus onClick={() => confirm(undefined)}>
                 취소
               </button>
               <button className={primaryButton} disabled={!immediate} onClick={() => submit("지금 게시")}>

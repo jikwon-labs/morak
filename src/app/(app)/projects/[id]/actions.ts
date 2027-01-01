@@ -242,6 +242,8 @@ export async function change(id: string, version: number, op: string, form: Form
         } else {
           if (op === "지금 게시") {
             ensure(process.env.CRON_SECRET && !s.paused, "자동 게시가 켜져 있는지, 게시를 일시정지하지 않았는지 확인해 주세요.");
+            const target = destinations.find((a) => a.provider === providerOf(p.channel) && !a.problem);
+            ensure(!target || target.remote === get("account"), "연결된 계정이 바뀌었습니다. 올릴 계정을 다시 확인해 주세요.");
             const at = kst();
             p.date = at.slice(0, 10);
             p.time = at.slice(11);
