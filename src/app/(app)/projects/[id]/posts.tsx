@@ -12,6 +12,7 @@ import { type Content, type Post, channels, providerOf, issues, kindLabel, postS
 import { postLength, POST_LIMITS } from "@/lib/post-check";
 import { deadline, eventLabel, matchesEvent, projectPromotion, promotion, promotionIssue } from "@/lib/promotion";
 import { dateLabel } from "@/lib/launch";
+import { calendarNotice, firstLine } from "@/lib/calendar-notice";
 import { links } from "@/lib/rewrite-check";
 import { planOf } from "@/lib/cadence";
 import { sameSlot, nextFreeTime } from "@/lib/slot";
@@ -608,7 +609,7 @@ export function Drafts({ excluded = false }: { excluded?: boolean }) {
   );
 }
 export function Calendar({ readonly = false }: { readonly?: boolean }) {
-  const { s, now, brand } = useSpace();
+  const { s, now, brand, worker } = useSpace();
   const today = dateOf(now);
   const [month, set] = useState(today.slice(0, 7));
   const [selection, setSelection] = useState<Post>();
@@ -629,12 +630,17 @@ export function Calendar({ readonly = false }: { readonly?: boolean }) {
       )}
       {posts
         .filter((q) => ongoing(q) && (q.status !== "예약" || !q.account || instant(q) < now))
-        .map((q) => (
-          <button key={q.id} onClick={() => select(q.id)} className="block text-left text-warn">
-            {q.date} · {q.status === "예약" ? (q.account ? "예약 시간이 지났습니다" : "계정 연결 후 다시 승인해 주세요") : postStatusLabel(q.status)} ·{" "}
-            {q.text.slice(0, 32)}
-          </button>
-        ))}
+        .map((q) => {
+          const notice = calendarNotice(q, s, now, worker);
+          return (
+            <button key={q.id} onClick={() => select(q.id)} className="block text-left">
+              <span className={"block " + (notice.warn ? "text-warn" : "text-ink")}>{notice.message}</span>
+              <span className={"block " + muted}>
+                {q.channel} · {q.date} {q.time} · {firstLine(q.text)}
+              </span>
+            </button>
+          );
+        })}
       {p && (
         <div className={panel}>
           <div className={row + " justify-between"}>

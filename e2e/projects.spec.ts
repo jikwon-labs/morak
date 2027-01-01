@@ -563,7 +563,7 @@ test("긴 글을 연속 글과 카드뉴스 문안으로 나누고 순서를 바
   await expect(items.nth(1)).toContainText("그래서 태그로 바꿨어요.");
   await card.getByRole("button", { name: "직접 게시" }).click();
   await expect(page.getByRole("heading", { name: "예약된 콘텐츠 1개" })).toBeVisible();
-  await page.getByRole("button", { name: /직접 게시 · 기록을 찾기/ }).first().click();
+  await page.getByRole("button", { name: /직접 게시.*\d{4}-\d{2}-\d{2}.*기록을 찾기/ }).first().click();
   await expect(page.getByRole("region", { name: "연속 글" }).getByRole("button", { name: "본문 복사" })).toHaveCount(3);
   await shot("repurpose-manual");
 });
@@ -939,7 +939,7 @@ test("연재 기획에서 게시한 회차를 확인하고 순서를 바꿔도 �
   await page.goto(root + "?view=write");
   await page.getByLabel("콘텐츠 내용").fill("첫 시제품을 만들었어요.");
   await button("직접 게시").click();
-  await page.getByRole("button", { name: /직접 게시 · 첫 시제품/ }).click();
+  await page.getByRole("button", { name: /직접 게시.*\d{4}-\d{2}-\d{2}.*첫 시제품/ }).click();
   await button("게시된 글 확인 완료").click();
   await expect(button("게시된 글 확인 완료")).toHaveCount(0);
   await page.goto(root + "?view=write");
