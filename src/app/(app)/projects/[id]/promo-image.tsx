@@ -27,6 +27,8 @@ export function PromoImage({ text, remaining, append, onBusy }: {
   const cards = readCards(value);
   const headline = cards[0]?.title ?? "";
   const [closing, setClosing] = useState(!!(brand.link_url || s.logo));
+  const [addressed, setAddressed] = useState(true);
+  const link = addressed && brand.link_url || undefined;
   const count = cards.length && cards.length + Number(closing);
   const [preview, setPreview] = useState<Preview>();
   // 일부만 저장하고 실패했을 때 다시 누르면 남은 장만 올린다.
@@ -38,7 +40,7 @@ export function PromoImage({ text, remaining, append, onBusy }: {
   const key = JSON.stringify([brand.id, brand.name, brand.mood, color, text]);
   const reuse = saved?.key === key ? saved.art : undefined;
   // AI 삽화는 본문을 보고 그리므로 본문이 바뀌면 다시 만들어야 한다.
-  const source = (generated: boolean) => JSON.stringify([generated && key, brand.name, color, s.logo, brand.link_url, value, closing]);
+  const source = (generated: boolean) => JSON.stringify([generated && key, brand.name, color, s.logo, link, value, closing]);
   const current = preview?.source === source(!!preview?.generated) ? preview : undefined;
   const empty = headline ? "" : "카드에 넣을 글을 입력해 주세요.";
   const crowded = count > remaining ? `지금은 ${remaining}장까지 넣을 수 있습니다. 카드를 ${count - remaining}장 줄여 주세요.` : "";
@@ -64,16 +66,17 @@ export function PromoImage({ text, remaining, append, onBusy }: {
       }
       const look = { name: brand.name, logo: s.logo, color };
       const blobs = art ? [await poster({ ...look, headline, art })]
-        : await drawCards(cards, { ...look, link: brand.link_url ?? undefined }, closing);
+        : await drawCards(cards, { ...look, link }, closing);
       setPreview({ source: source(!!art), generated: !!art, shots: blobs.map((blob, i) => ({
         blob, url: URL.createObjectURL(blob),
-        alt: [brand.name, ...(art ? [headline] : cards[i] ? [cards[i].title, cards[i].body] : [brand.link_url])]
+        alt: [brand.name, ...(art ? [headline] : cards[i] ? [cards[i].title, cards[i].body] : [link])]
           .filter(Boolean).join(" · ").replace(/\s+/g, " ").slice(0, 500),
       })) });
     } catch (e) {
       showError(!(e instanceof RangeError) ? "이미지를 만들지 못했습니다. 글과 프로젝트 로고를 확인해 주세요."
-        : Number(e.message) > cards.length ? "서비스 이름이나 주소가 길어 마지막 장에 들어가지 않습니다. 마지막 장을 빼고 만들어 주세요."
-          : e.message + "번째 카드의 글이 깁니다. 글을 줄이거나 빈 줄을 넣어 나눠 주세요.");
+        : Number(e.message) <= cards.length ? e.message + "번째 카드의 글이 깁니다. 글을 줄이거나 빈 줄을 넣어 나눠 주세요."
+          : link ? "서비스 이름이나 주소가 길어 마지막 장에 들어가지 않습니다. 주소나 마지막 장을 빼고 만들어 주세요."
+            : "서비스 이름이 길어 마지막 장에 들어가지 않습니다. 마지막 장을 빼고 만들어 주세요.");
     } finally {
       setBusy("");
       onBusy(false);
@@ -139,8 +142,14 @@ export function PromoImage({ text, remaining, append, onBusy }: {
           <p className={muted}>본문은 그대로 둡니다. 빈 줄을 넣으면 다음 장으로 넘어갑니다. 장마다 첫 줄은 크게, 나머지는 작게 들어갑니다.</p>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={closing} onChange={(e) => setClosing(e.target.checked)} />
-            마지막 장에 {brand.link_url ? "서비스 이름과 주소" : "서비스 이름"} 넣기
+            마지막 장에 서비스 이름 넣기
           </label>
+          {closing && brand.link_url && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={addressed} onChange={(e) => setAddressed(e.target.checked)} />
+              주소도 넣기
+            </label>
+          )}
           {crowded && <p role="alert">{crowded}</p>}
           <div className={row}>
             <Button why={empty || crowded} onClick={() => create("basic")}>{count ? "카드 " + count + "장 만들기" : "카드 만들기"}</Button>
