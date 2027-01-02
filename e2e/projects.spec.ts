@@ -39,6 +39,15 @@ async function addProject(page: Page, name: string) {
   await expect(page.getByRole("heading", { name })).toBeVisible();
 }
 
+/** 마지막 장을 빼고 카드 한 장을 만들어 첨부한다. */
+async function attachCard(page: Page, words?: string) {
+  await page.getByRole("button", { name: "카드 이미지 만들기" }).click();
+  if (words) await page.getByLabel("카드에 넣을 글").fill(words);
+  await page.getByRole("checkbox", { name: /^마지막 장에/ }).uncheck();
+  await page.getByRole("button", { name: "카드 1장 만들기" }).click();
+  await page.getByRole("button", { name: "이 이미지 첨부" }).click();
+}
+
 test("로그인하지 않으면 로그인 화면으로 간다", async ({ page }) => {
   await page.goto("/projects/new");
   await expect(page).toHaveURL(/\/login$/);
@@ -156,9 +165,8 @@ test("실제 스페이스에서 초안을 만들고 검토·예약·제외·복�
   await expect(page.getByText("임시저장됨")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("콘텐츠 내용")).toHaveValue("다음 버전의 작은 변화");
-  await button("카드 이미지 만들기").click();
-  await button("다크").click();
-  await expect(page.getByRole("img", { name: "첨부 이미지" })).toBeVisible();
+  await attachCard(page);
+  await expect(page.getByRole("img", { name: "운영 시험 · 다음 버전의 작은 변화" })).toBeVisible();
   await button("예약하기").click();
   await expect(page).toHaveURL(/view=calendar/);
   await page.reload();
@@ -282,19 +290,19 @@ test("이미지를 저장하는 동안 작성한 본문을 임시저장에도 �
     if (route.request().method() === "POST") await wait;
     await route.continue();
   });
-  await page.getByRole("button", { name: "카드 이미지 만들기" }).click();
   const upload = page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/media/"));
-  await page.getByRole("button", { name: "다크", exact: true }).click();
+  await attachCard(page);
   await upload;
   await expect(page.getByRole("button", { name: "초안 저장" })).toBeDisabled();
   await input.fill("업로드 중에 더 쓴 문장");
   release();
-  await expect(page.getByRole("img", { name: "첨부 이미지" })).toBeVisible();
+  const card = page.getByRole("img", { name: "업로드 시험 · 올리기 전" });
+  await expect(card).toBeVisible();
   await expect(input).toHaveValue("업로드 중에 더 쓴 문장");
   await expect(page.getByText("임시저장됨")).toBeVisible();
   await page.reload();
   await expect(input).toHaveValue("업로드 중에 더 쓴 문장");
-  await expect(page.getByRole("img", { name: "첨부 이미지" })).toBeVisible();
+  await expect(card).toBeVisible();
 });
 
 test("자동 새로고침 뒤에도 다른 탭에서 먼저 저장한 초안을 덮어쓰지 않는다", async ({ page }) => {
@@ -696,10 +704,8 @@ test("서점 모임을 알리고 시간 변경 뒤 관련 글을 다시 검토�
   await drafts.filter({ hasText: "인스타그램" }).first().getByRole("button", { name: "직접 수정" }).click();
   const body = page.getByLabel("콘텐츠 내용");
   const original = await body.inputValue();
-  await button("카드 이미지 만들기").click();
-  await page.getByLabel("카드 문구").fill("저녁책방에서 함께 읽어요");
-  await button("컬러").click();
-  await expect(page.getByRole("img", { name: "첨부 이미지" })).toBeVisible();
+  await attachCard(page, "저녁책방에서 함께 읽어요");
+  await expect(page.getByRole("img", { name: /저녁책방에서 함께 읽어요$/ })).toBeVisible();
   await expect(body).toHaveValue(original);
   await page.getByLabel("게시 날짜", { exact: true }).fill(event);
   await page.getByLabel("게시 시간", { exact: true }).fill("16:00");
@@ -721,7 +727,7 @@ test("서점 모임을 알리고 시간 변경 뒤 관련 글을 다시 검토�
   await button("남은 초안 다시 만들기").click();
   await expect(page.getByText(/원문의 행사 일정이 바뀌었/)).toHaveCount(0);
   await expect(page.locator("article p.whitespace-pre-wrap").filter({ hasText: "오후 5시 묵독 모임" })).toHaveCount(3);
-  await expect(page.getByRole("img", { name: "첨부 이미지" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /저녁책방에서 함께 읽어요$/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
@@ -1032,19 +1038,35 @@ test("본문을 나눠 만든 카드를 미리 보고 초안에 순서대로 붙
     if (r.method() === "POST" && new URL(r.url()).pathname.startsWith("/media/")) uploads.push(r.url());
   });
   const text = page.getByLabel("콘텐츠 내용");
-  await text.fill("하루의 기록을 한 장에 담아 보세요. 사진으로 남겨 보세요.\n\n밤마다 한 줄이면 돼요.\n\n#일기");
-  await button("홍보 이미지 만들기").click();
+  await button("카드 이미지 만들기").click();
   const script = page.getByLabel("카드에 넣을 글");
   const closing = page.getByRole("checkbox", { name: /^마지막 장에/ });
+  await expect(button("카드 만들기")).toBeDisabled();
+  await text.fill("본문을 따라 적히는 글");
+  await expect(script).toHaveValue("본문을 따라 적히는 글");
+  await text.fill("");
+  await script.fill("본문보다 먼저 만드는 카드");
+  await button("카드 2장 만들기").click();
+  await expect(button("2장 모두 첨부")).toBeEnabled();
+  await text.fill("나중에 쓴 본문");
+  await expect(script).toHaveValue("본문보다 먼저 만드는 카드");
+  await expect(button("2장 모두 첨부")).toBeEnabled();
+  await button("카드 이미지 만들기").click();
+  await expect(script).toHaveCount(0);
+  await button("카드 이미지 만들기").click();
+  await expect(script).toHaveValue("본문보다 먼저 만드는 카드");
+  await button("카드 이미지 만들기").click();
+  await text.fill("하루의 기록을 한 장에 담아 보세요. 사진으로 남겨 보세요.\n\n밤마다 한 줄이면 돼요.\n\n#일기");
+  await button("카드 이미지 만들기").click();
   await expect(script).toHaveValue("하루의 기록을 한 장에 담아 보세요.\n사진으로 남겨 보세요.\n\n밤마다 한 줄이면 돼요.");
   await closing.check();
   await button("카드 3장 만들기").click();
-  const preview = page.getByRole("group", { name: "홍보 이미지 미리보기" });
+  const preview = page.getByRole("group", { name: "카드 이미지 미리보기" });
   await expect(preview.getByRole("img")).toHaveCount(3);
   await preview.screenshot({ path: info.outputPath("cards.png") });
   await button("버리기").click();
   await expect(button("이미지 삭제")).toHaveCount(0);
-  await button("홍보 이미지 만들기").click();
+  await button("카드 이미지 만들기").click();
   await script.fill("가".repeat(900));
   await closing.uncheck();
   await button("카드 1장 만들기").click();
@@ -1066,9 +1088,10 @@ test("본문을 나눠 만든 카드를 미리 보고 초안에 순서대로 붙
   await button("카드 2장 만들기").click();
   await expect(preview).toBeVisible();
   await text.fill("매일 밤 나만의 기록을 남겨요.");
-  await expect(script).toHaveValue("매일 밤 나만의 기록을 남겨요.");
-  await expect(button("2장 모두 첨부")).toHaveCount(0);
+  await expect(script).toHaveValue("첫 장\n\n둘째 장");
+  await expect(button("2장 모두 첨부")).toBeEnabled();
   await script.fill("매일 쓰는 사진 일기\n\n사진만 올려도 돼요\n글은 안 써도 돼요");
+  await expect(button("2장 모두 첨부")).toHaveCount(0);
   await button("카드 2장 만들기").click();
   await expect(preview).toBeVisible();
   expect(uploads).toEqual([]);
@@ -1163,12 +1186,12 @@ if (process.env.E2E_AI_SETTINGS === "1") {
       const art = { background: "#101820", layers };
       await route.fulfill({ response, body: body.replace(/\{"art":null,"error":"[^"]+"\}/, JSON.stringify({ art, error: "" })) });
     });
-    await button("홍보 이미지 만들기").click();
+    await button("카드 이미지 만들기").click();
     await page.getByLabel("카드에 넣을 글").fill("가".repeat(85));
     await expect(button("AI 삽화로 한 장 만들기 · 1회")).toBeDisabled();
     await page.getByLabel("카드에 넣을 글").fill(text);
     await button("AI 삽화로 한 장 만들기 · 1회").click();
-    const preview = page.getByRole("group", { name: "홍보 이미지 미리보기" }).getByRole("img");
+    const preview = page.getByRole("group", { name: "카드 이미지 미리보기" }).getByRole("img");
     await expect(preview).toBeVisible();
     await expect(page.getByText("AI 이미지 표시가 필요합니다.")).toHaveCount(0);
     await page.getByLabel("카드에 넣을 글").fill("같은 그림에 새 문구");

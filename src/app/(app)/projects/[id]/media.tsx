@@ -1,57 +1,26 @@
 "use client";
 import Image from "next/image";
-import { useEffect, useState } from "react";
-import { ImagePlus, LayoutTemplate } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ImagePlus } from "lucide-react";
 import { PromoImage } from "./promo-image";
 import { changeImages } from "@/lib/promo";
-import { fitWords } from "@/lib/wrap";
 import { quietButton } from "@/app/styles";
 import { maxImages, maxVideoBytes } from "@/lib/post-check";
 import type { Content } from "@/lib/studio";
 import { Button, Card, useSpace, row, field, muted } from "./shared";
 
-async function jpeg(file?: File, headline = "", color = "") {
+async function jpeg(file: File) {
+  if (file.size > 12000000 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw Error();
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d")!;
-  if (file) {
-    if (file.size > 12000000 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw Error();
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    canvas.width = bitmap.width * scale;
-    canvas.height = bitmap.height * scale;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-  } else {
-    await document.fonts.ready;
-    canvas.width = 1080;
-    canvas.height = 1350;
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, 1080, 1350);
-    ctx.fillStyle =
-      parseInt(color.slice(1, 3), 16) * 299 + parseInt(color.slice(3, 5), 16) * 587 + parseInt(color.slice(5), 16) * 114 >
-      155000
-        ? "#101114"
-        : "white";
-    const font = (size: number) => "600 " + size + "px 'IBM Plex Sans KR', sans-serif";
-    const { size, lines } = fitWords(headline.trim().split("\n")[0], 892, 8, 76, (line, size) => {
-      ctx.font = font(size);
-      return ctx.measureText(line).width;
-    });
-    ctx.font = font(size);
-    ctx.fillRect(90, 125, 90, 12);
-    lines
-      .slice(0, 8)
-      .forEach((line, i) =>
-        ctx.fillText(
-          line + (i === 7 && lines.length > 8 ? "…" : ""),
-          90,
-          700 + (i - (Math.min(lines.length, 8) - 1) / 2) * 110,
-          900,
-        ),
-      );
-  }
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  canvas.width = bitmap.width * scale;
+  canvas.height = bitmap.height * scale;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject()), "image/jpeg", 0.89),
   );
@@ -70,26 +39,24 @@ export function Picture({ src, alt = "" }: { src: string; alt?: string }) {
 }
 export function Media({
   image,
-  text,
+  children,
   onChange,
   onBusy,
   batch,
 }: {
   batch?: { remaining: number; preview: (urls: string[]) => void; append: (images: string[]) => void };
   image: string;
-  text?: string;
+  children?: ReactNode;
   onChange?: (value: string) => void;
   onBusy?: (busy: boolean) => void;
 }) {
-  const { brand, s } = useSpace();
+  const { brand } = useSpace();
   const [status, set] = useState("");
-  const [card, show] = useState(false);
-  const [headline, setHeadline] = useState("");
   const [active, setActive] = useState<AbortController>();
   const [preview, setPreview] = useState("");
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   useEffect(() => () => active?.abort(), [active]);
-  async function upload(files: File[], color?: string) {
+  async function upload(files: File[]) {
     if (batch && files.length > batch.remaining) {
       set("이미지는 20장까지 올릴 수 있습니다.");
       return;
@@ -97,15 +64,15 @@ export function Media({
     if (active) return;
     const controller = new AbortController();
     setActive(controller);
-    const pending = files.length ? files.map((file) => URL.createObjectURL(file)) : [""];
+    const pending = files.map((file) => URL.createObjectURL(file));
     if (batch) batch.preview(pending);
     else setPreview(pending[0]);
     onBusy?.(true);
     set("이미지 저장 중");
     try {
       const urls: string[] = [];
-      for (const file of files.length ? files : [undefined]) {
-        const body = await jpeg(file, headline, color);
+      for (const file of files) {
+        const body = await jpeg(file);
         const res = await fetch("/media/" + brand.id, { method: "POST", body, signal: controller.signal });
         if (!res.ok) throw Error();
         const { url } = await res.json();
@@ -115,14 +82,13 @@ export function Media({
       if (batch) batch.append(urls);
       else onChange?.(urls[0]);
       set("");
-      show(false);
     } catch {
       set("이미지를 저장하지 못했습니다. 12MB 이하의 JPG, PNG, WebP를 선택해 주세요.");
     } finally {
       setActive(undefined);
       if (batch) {
         batch.preview([]);
-        for (const url of pending) if (url) URL.revokeObjectURL(url);
+        for (const url of pending) URL.revokeObjectURL(url);
       } else setPreview("");
       onBusy?.(false);
     }
@@ -140,7 +106,7 @@ export function Media({
           <Button why={active && "이미지를 저장하고 있습니다."} onClick={() => onChange?.("")}>이미지 삭제</Button>
         </>
       ) : (
-        <fieldset disabled={!!active} title={active && "이미지를 저장하고 있습니다."} className={row}>
+        <fieldset disabled={!!active} title={active && "이미지를 저장하고 있습니다."} className={row + " min-w-0"}>
           <label className={quietButton + " cursor-pointer gap-1.5"}>
             <ImagePlus aria-hidden className="size-4" />
             이미지 업로드
@@ -156,41 +122,7 @@ export function Media({
               }}
             />
           </label>
-          {text !== undefined && (
-            <button
-              type="button"
-              className={quietButton + " gap-1.5 disabled:opacity-50"}
-              aria-expanded={card}
-              onClick={() => {
-                if (!card) setHeadline(text.trim().split("\n")[0].slice(0, 72));
-                show(!card);
-              }}
-            >
-              <LayoutTemplate aria-hidden className="size-4" />
-              카드 이미지 만들기
-            </button>
-          )}
-          {card && !active && (
-            <div className="w-full space-y-2">
-              <label className="block text-sm">
-                카드 문구
-                <input className={field + " mt-1"} value={headline} maxLength={72}
-                  onChange={(e) => setHeadline(e.target.value)} placeholder="카드에 넣을 문구를 적어 주세요" />
-              </label>
-              <p className={muted}>본문은 그대로 둡니다. 배경을 고르면 카드 한 장이 추가됩니다.</p>
-              <div role="group" aria-label="카드 배경" className={row}>
-                {["다크", "라이트", "컬러"].map((look, i) => (
-                  <Button
-                    key={look}
-                    why={!headline.trim() && "카드에 넣을 문구를 적어 주세요."}
-                    onClick={() => upload([], ["#15161a", "#fafafa", s.brandColor ?? "#5e6ad2"][i])}
-                  >
-                    {look}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          )}
+          {children}
         </fieldset>
       )}
       {status && !active && <p role="status">{status}</p>}
@@ -285,9 +217,9 @@ export function PostMedia({ content, update, uploading, onBusy }: {
   return (
     <fieldset disabled={uploading} title={uploading ? "첨부 파일을 저장하고 있습니다." : undefined} className="min-w-0 space-y-3">
       {displayed.map(({ image, alt }, i) => (
-        <Card as="div" key={image || "card"} name={i + 1 + "번째 이미지"} className="space-y-2">
+        <Card as="div" key={image} name={i + 1 + "번째 이미지"} className="space-y-2">
           <div className="relative h-[250px] w-[200px] max-w-full">
-            {image ? <Picture src={image} alt={alt} /> : <div className="h-full rounded-lg bg-hover" />}
+            <Picture src={image} alt={alt} />
             {i >= images.length && <span role="status" className="absolute inset-x-0 bottom-0 rounded bg-page/90 p-2 text-center">이미지 저장 중</span>}
           </div>
           <input
@@ -308,12 +240,11 @@ export function PostMedia({ content, update, uploading, onBusy }: {
         </Card>
       ))}
       {images.length < maxImages && (
-        <Media image="" text={content.text} onBusy={onBusy}
+        <Media image="" onBusy={onBusy}
           batch={{ preview, remaining: maxImages - images.length, append: (urls) => change([...images, ...urls.map(image => ({ image, alt: "" }))]) }}
-        />
-      )}
-      {images.length < maxImages && (
-        <PromoImage text={content.text} remaining={maxImages - images.length} onBusy={onBusy} append={(items) => change([...images, ...items])} />
+        >
+          <PromoImage text={content.text} remaining={maxImages - images.length} onBusy={onBusy} append={(items) => change([...images, ...items])} />
+        </Media>
       )}
       {!displayed.length && videoReady && (
         <label className={quietButton + " cursor-pointer"}>

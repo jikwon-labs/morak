@@ -30,12 +30,3 @@ export function balanceWords(text: string, width: number, measure: (line: string
   }
   return wrapWords(text, high, measure);
 }
-/** 정한 줄 수에 들어갈 때까지 글자 크기를 줄인다. */
-export function fitWords(text: string, width: number, rows: number, size: number, measure: (line: string, size: number) => number) {
-  let lines = wrapWords(text, width, (line) => measure(line, size));
-  while (lines.length > rows && size > 40) {
-    size -= 4;
-    lines = wrapWords(text, width, (line) => measure(line, size));
-  }
-  return { size, lines };
-}

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { LayoutTemplate } from "lucide-react";
 import { drawCards } from "@/lib/card-canvas";
 import { cardText, readCards } from "@/lib/cards";
 import type { Illustration } from "@/lib/promo";
@@ -21,7 +22,8 @@ export function PromoImage({ text, remaining, append, onBusy }: {
   const { brand, s, version, ai } = useSpace();
   const [open, setOpen] = useState(false);
   const [edited, edit] = useState<{ text: string; value: string }>();
-  const value = edited?.text === text ? edited.value : cardText(text);
+  // 직접 고친 글은 본문이 바뀌어도 그대로 둔다.
+  const value = edited?.value ?? cardText(text);
   const cards = readCards(value);
   const headline = cards[0]?.title ?? "";
   const [closing, setClosing] = useState(!!(brand.link_url || s.logo));
@@ -35,17 +37,19 @@ export function PromoImage({ text, remaining, append, onBusy }: {
   const [saved, remember] = useState<{ key: string; art: Illustration }>();
   const key = JSON.stringify([brand.id, brand.name, brand.mood, color, text]);
   const reuse = saved?.key === key ? saved.art : undefined;
-  const source = JSON.stringify([key, s.logo, brand.link_url, value, closing]);
-  const current = preview?.source === source ? preview : undefined;
-  const empty = !text.trim() ? "먼저 초안 본문을 입력하세요." : !headline ? "카드에 넣을 글을 입력해 주세요." : "";
+  // AI 삽화는 본문을 보고 그리므로 본문이 바뀌면 다시 만들어야 한다.
+  const source = (generated: boolean) => JSON.stringify([generated && key, brand.name, color, s.logo, brand.link_url, value, closing]);
+  const current = preview?.source === source(!!preview?.generated) ? preview : undefined;
+  const empty = headline ? "" : "카드에 넣을 글을 입력해 주세요.";
   const crowded = count > remaining ? `지금은 ${remaining}장까지 넣을 수 있습니다. 카드를 ${count - remaining}장 줄여 주세요.` : "";
-  const tooLong = headline.length > 84 ? "AI 삽화로 만들려면 첫 줄을 84자 이하로 줄여 주세요." : "";
+  const noArt = !text.trim() ? "AI 삽화는 본문에 맞춰 그립니다. 먼저 초안 본문을 입력하세요."
+    : headline.length > 84 ? "AI 삽화로 만들려면 첫 줄을 84자 이하로 줄여 주세요." : "";
   const overflow = current && current.shots.length > remaining
     ? `지금은 ${remaining}장까지 첨부할 수 있습니다. 카드를 줄여 다시 만들거나 다른 이미지를 지워 주세요.` : "";
   useEffect(() => () => preview?.shots.forEach(({ url }) => URL.revokeObjectURL(url)), [preview]);
 
   async function create(mode: "basic" | "new" | "reuse") {
-    if (empty || (mode === "basic" ? crowded : tooLong) || busy) return;
+    if (empty || (mode === "basic" ? crowded : noArt) || busy) return;
     setBusy("이미지 만드는 중");
     onBusy(true);
     showError("");
@@ -61,7 +65,7 @@ export function PromoImage({ text, remaining, append, onBusy }: {
       const look = { name: brand.name, logo: s.logo, color };
       const blobs = art ? [await poster({ ...look, headline, art })]
         : await drawCards(cards, { ...look, link: brand.link_url ?? undefined }, closing);
-      setPreview({ source, generated: !!art, shots: blobs.map((blob, i) => ({
+      setPreview({ source: source(!!art), generated: !!art, shots: blobs.map((blob, i) => ({
         blob, url: URL.createObjectURL(blob),
         alt: [brand.name, ...(art ? [headline] : cards[i] ? [cards[i].title, cards[i].body] : [brand.link_url])]
           .filter(Boolean).join(" · ").replace(/\s+/g, " ").slice(0, 500),
@@ -76,7 +80,14 @@ export function PromoImage({ text, remaining, append, onBusy }: {
     }
   }
 
+  function start() {
+    // 접어 둔 사이에 본문이 바뀌었으면 새 본문에서 다시 시작한다.
+    if (edited?.text !== text) edit(undefined);
+    setOpen(true);
+  }
+
   function discard() {
+    edit((now) => now && { ...now, text });
     setPreview(undefined);
     showError("");
     setOpen(false);
@@ -112,17 +123,20 @@ export function PromoImage({ text, remaining, append, onBusy }: {
   }
 
   return (
-    <div className="space-y-2">
-      <Button aria-expanded={open} onClick={() => open ? discard() : setOpen(true)}>홍보 이미지 만들기</Button>
+    <>
+      <Button className="gap-1.5" aria-expanded={open} onClick={open ? discard : start}>
+        <LayoutTemplate aria-hidden className="size-4" />
+        카드 이미지 만들기
+      </Button>
       {open && (
-        <div className="space-y-3 rounded-lg border border-line p-3">
+        <div className="w-full min-w-0 space-y-3 rounded-lg border border-line p-3">
           <label className="block text-sm">
             카드에 넣을 글
             <textarea className={field + " mt-1"} rows={8} value={value}
               onChange={(e) => edit({ text, value: e.target.value })} />
           </label>
-          {!text.trim() && <p className={muted}>{empty}</p>}
-          <p className={muted}>빈 줄을 넣으면 다음 장으로 넘어갑니다. 장마다 첫 줄은 크게, 나머지는 작게 들어갑니다.</p>
+          {empty && <p className={muted}>{empty}</p>}
+          <p className={muted}>본문은 그대로 둡니다. 빈 줄을 넣으면 다음 장으로 넘어갑니다. 장마다 첫 줄은 크게, 나머지는 작게 들어갑니다.</p>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={closing} onChange={(e) => setClosing(e.target.checked)} />
             마지막 장에 {brand.link_url ? "서비스 이름과 주소" : "서비스 이름"} 넣기
@@ -130,10 +144,10 @@ export function PromoImage({ text, remaining, append, onBusy }: {
           {crowded && <p role="alert">{crowded}</p>}
           <div className={row}>
             <Button why={empty || crowded} onClick={() => create("basic")}>{count ? "카드 " + count + "장 만들기" : "카드 만들기"}</Button>
-            {reuse && <Button why={empty || tooLong} onClick={() => create("reuse")}>같은 삽화로 다시 그리기 · 무료</Button>}
-            {ai && <Button why={empty || tooLong} onClick={() => create("new")}>{reuse ? "새 AI 삽화 만들기 · 1회" : "AI 삽화로 한 장 만들기 · 1회"}</Button>}
+            {reuse && <Button why={empty || noArt} onClick={() => create("reuse")}>같은 삽화로 다시 그리기 · 무료</Button>}
+            {ai && <Button why={empty || noArt} onClick={() => create("new")}>{reuse ? "새 AI 삽화 만들기 · 1회" : "AI 삽화로 한 장 만들기 · 1회"}</Button>}
           </div>
-          {ai && !empty && tooLong && <p className={muted}>{tooLong}</p>}
+          {ai && !empty && noArt && <p className={muted}>{noArt}</p>}
           <p className={muted}>{ai
             ? "카드는 AI 없이 만듭니다. AI 삽화는 본문과 브랜드 정보를 연결된 AI에 보내 그리며, 첨부하지 않아도 사용량에 포함됩니다."
             : "카드는 AI 없이 만듭니다. 프로젝트에 AI를 연결하면 본문에 맞춰 삽화도 만들 수 있습니다."}</p>
@@ -142,7 +156,7 @@ export function PromoImage({ text, remaining, append, onBusy }: {
           {preview && !current && <p className={muted}>글이 바뀌었습니다. 이미지를 다시 만들어 주세요.</p>}
           {current && (
             <>
-              <div className="flex gap-2 overflow-x-auto" tabIndex={0} role="group" aria-label="홍보 이미지 미리보기">
+              <div className="flex gap-2 overflow-x-auto" tabIndex={0} role="group" aria-label="카드 이미지 미리보기">
                 {current.shots.map(({ url, alt }) => (
                   <Image key={url} src={url} alt={alt} unoptimized width={1080} height={1350} className="h-auto w-56 shrink-0 rounded-lg" />
                 ))}
@@ -157,6 +171,6 @@ export function PromoImage({ text, remaining, append, onBusy }: {
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }

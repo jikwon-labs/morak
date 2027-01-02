@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { balanceWords, fitWords, wrapWords } from "./wrap";
+import { balanceWords, wrapWords } from "./wrap";
 
 const count = (line: string) => [...line].length;
 
@@ -18,15 +18,4 @@ test("줄 수를 늘리지 않고 마지막 줄에 단어 하나만 남는 것�
 });
 test("빈 문구는 빈 줄 하나로 둔다", () => {
   expect(wrapWords("  ", 6, count)).toEqual([""]);
-});
-test("줄 수를 넘으면 글자 크기를 줄여 문구를 모두 넣는다", () => {
-  const measure = (line: string, size: number) => count(line) * size * 0.9;
-  const long = Array(9).fill("일곱글자단어임").join(" ");
-  expect(long).toHaveLength(71);
-  expect(wrapWords(long, 892, (line) => measure(line, 76))).toHaveLength(9);
-  const { size, lines } = fitWords(long, 892, 8, 76, measure);
-  expect(size).toBeLessThan(76);
-  expect(lines.length).toBeLessThanOrEqual(8);
-  expect(lines.join(" ")).toBe(long);
-  expect(fitWords("짧은 문구", 892, 8, 76, measure)).toEqual({ size: 76, lines: ["짧은 문구"] });
 });
